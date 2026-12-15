@@ -1,0 +1,153 @@
+"""REE e·sios API source for Gran Canaria generation, read with a token from the environment.
+
+Indicator ids and the Gran Canaria ``geo_id`` (8795) were read from the e·sios indicator
+catalogue on 2026-12-15. Real-time generation indicators are average power in MW at a
+5-minute step (10-minute in early years). Raw monthly responses are cached per indicator.
+"""
+
+import json
+from collections.abc import Mapping
+from datetime import date, datetime, time, timedelta
+from typing import Final
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+from gcstorage import columns as col
+from gcstorage.cache import RawCache
+from gcstorage.errors import MissingCacheError, SchemaError
+from gcstorage.hourly import local_dates
+from gcstorage.http import PoliteHttp
+from gcstorage.secrets import SecretToken
+
+ESIOS_URL: Final = "https://api.esios.ree.es/indicators/{indicator}"
+TOKEN_VARIABLE: Final = "ESIOS_TOKEN"
+GRAN_CANARIA_GEO_ID: Final = 8795
+INDICATORS: Final[Mapping[str, int]] = {
+    col.DEMAND: 1740,
+    col.DIESEL_ENGINE: 1743,
+    col.GAS_TURBINE: 1744,
+    col.WIND: 1745,
+    col.COMBINED_CYCLE: 1746,
+    col.STEAM_TURBINE: 1747,
+    col.SOLAR_PV: 1748,
+    col.HYDRO: 1749,
+}
+_CANARY: Final = ZoneInfo(col.LOCAL_TZ)
+
+
+def esios_headers(token: SecretToken) -> dict[str, str]:
+    """Return the request headers for the e·sios API."""
+    return {
+        "Accept": "application/json; application/vnd.esios-api-v1+json",
+        "x-api-key": token.reveal(),
+    }
+
+
+def parse_indicator_body(body: str, geo_id: int) -> pd.Series:
+    """Parse one indicator response into a UTC-indexed series for ``geo_id``.
+
+    Raises
+    ------
+    SchemaError
+        If the body is not the expected JSON structure.
+    """
+    try:
+        payload = json.loads(body)
+        values = payload["indicator"]["values"]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise SchemaError(f"unexpected e·sios body: {type(error).__name__}") from error
+    if not isinstance(values, list):
+        raise SchemaError("e·sios values is not a list")
+    points: dict[pd.Timestamp, float] = {}
+    for item in values:
+        if not isinstance(item, dict) or item.get("geo_id") != geo_id:
+            continue
+        value = item.get("value")
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise SchemaError(f"non-numeric e·sios value {value!r}")
+        points[pd.Timestamp(str(item["datetime_utc"]))] = float(value)
+    series = pd.Series(points, dtype="float64").sort_index()
+    series.index.name = col.TIME_INDEX
+    return series
+
+
+def _month_start(day: date) -> date:
+    return day.replace(day=1)
+
+
+def _next_month(day: date) -> date:
+    return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+class EsiosSource:
+    """Gran Canaria generation by technology from e·sios real-time indicators."""
+
+    name: Final = "esios"
+
+    def __init__(
+        self, cache: RawCache, http: PoliteHttp | None = None, token: SecretToken | None = None
+    ) -> None:
+        self._cache = cache
+        self._http = http
+        self._token = token
+
+    @staticmethod
+    def cache_key(indicator: int, month: date) -> str:
+        """Return the cache key of one indicator-month response."""
+        return f"esios/{indicator}/{month:%Y-%m}.json"
+
+    def is_cached(self, day: date) -> bool:
+        """Return whether every indicator-month covering ``day`` is cached."""
+        return all(self._cache.contains(key) for key in self._keys(day))
+
+    def fetch(self, day: date) -> None:
+        """Download every indicator for the month of ``day`` that is not yet cached."""
+        if self._http is None or self._token is None:
+            raise MissingCacheError("this source was built without an HTTP client and token")
+        month = _month_start(day)
+        start = datetime.combine(month, time(), _CANARY)
+        end = datetime.combine(_next_month(month), time(), _CANARY) + timedelta(hours=2)
+        for indicator in INDICATORS.values():
+            key = self.cache_key(indicator, month)
+            if self._cache.contains(key):
+                continue
+            body = self._http.get_text(
+                ESIOS_URL.format(indicator=indicator),
+                {
+                    "start_date": start.isoformat(),
+                    "end_date": end.isoformat(),
+                    "geo_ids[]": str(GRAN_CANARIA_GEO_ID),
+                },
+                headers=esios_headers(self._token),
+            )
+            parse_indicator_body(body, GRAN_CANARIA_GEO_ID)
+            self._cache.write(key, body)
+
+    def observations(self, day: date) -> pd.DataFrame:
+        """Return native-resolution power for the local ``day`` from the cache.
+
+        Raises
+        ------
+        MissingCacheError
+            If any indicator-month is missing; the message names the download command.
+        """
+        if not self.is_cached(day):
+            raise MissingCacheError(
+                f"no cached e·sios data for {day} under {self._cache.root}; run "
+                f"`uv run gcstorage download --source esios --start {day} --end {day}`"
+            )
+        month = _month_start(day)
+        series = {
+            name: parse_indicator_body(
+                self._cache.read(self.cache_key(indicator, month)), GRAN_CANARIA_GEO_ID
+            )
+            for name, indicator in INDICATORS.items()
+        }
+        frame = pd.DataFrame(series).fillna({col.HYDRO: 0.0, col.GAS_TURBINE: 0.0})
+        selected: pd.DataFrame = frame.loc[local_dates(frame.index) == day, list(col.POWER_COLUMNS)]
+        return selected
+
+    def _keys(self, day: date) -> list[str]:
+        month = _month_start(day)
+        return [self.cache_key(indicator, month) for indicator in INDICATORS.values()]
