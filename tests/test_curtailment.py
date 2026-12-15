@@ -5,6 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from gcstorage import columns as col
+from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CurtailmentConfig
 from gcstorage.curtailment import (
     CurtailmentBand,
@@ -137,3 +138,21 @@ def test_alternate_days_split_is_balanced_for_strided_days() -> None:
     days = pd.DatetimeIndex(["2025-01-01", "2025-01-05", "2025-01-09", "2025-01-13"], tz="UTC")
     index = pd.DatetimeIndex([d + pd.Timedelta(hours=h) for d in days for h in (0, 12)])
     assert alternate_days(index).tolist() == [True, True, False, False] * 2
+
+
+@pytest.mark.parametrize("source_id", ["estimated", "recorded"])
+def test_hourly_conditions_bundle_any_curtailment_source(source_id: str) -> None:
+    inputs, _ = synthetic_inputs()
+    source = dict(zip(["estimated", "recorded"], contract_sources(), strict=True))[source_id]
+    conditions = hourly_conditions(inputs.observed, source, SETTINGS.floor_quantile)
+    frame = conditions.to_frame()
+    assert list(frame.columns) == [
+        "curtailment_low",
+        "curtailment_central",
+        "curtailment_high",
+        "demand",
+        "thermal",
+        "thermal_floor",
+    ]
+    assert (conditions.thermal_floor <= conditions.thermal.max()).all()
+    assert frame.index.equals(inputs.observed.index)

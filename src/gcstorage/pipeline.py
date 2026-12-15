@@ -10,6 +10,7 @@ import pandas as pd
 
 from gcstorage.cache import RawCache
 from gcstorage.capacity import CapacitySource, ObservedPeakCapacity, TabulatedCapacity
+from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CapacityConfig, DataConfig, RunConfig, SiteConfig
 from gcstorage.curtailment import (
     EstimatedCurtailment,
@@ -104,7 +105,10 @@ def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
     """Write tables, the hourly band and ``run.json`` into ``config.output_dir``."""
     out = config.output_dir
     out.mkdir(parents=True, exist_ok=True)
-    run.estimate.estimate.to_frame().to_csv(out / "curtailment_hourly.csv.gz", float_format="%.3f")
+    conditions = hourly_conditions(
+        run.inputs.observed, run.estimate, config.curtailment.floor_quantile
+    )
+    conditions.to_frame().to_csv(out / "curtailment_hourly.csv.gz", float_format="%.3f")
     run.annual.to_csv(out / "curtailment_annual.csv", float_format="%.4f")
     run.monthly.to_csv(out / "curtailment_monthly.csv", float_format="%.4f")
     run.estimate.diagnostics.to_csv(out / "fit_diagnostics.csv", float_format="%.4f")
