@@ -70,9 +70,11 @@ output. Capacity is Gran Canaria at the end of 2024 in the Anuario Energético d
 Canarias 2024: 295.2 MW wind (Tabla 143) and 119.7 MWn PV (Tabla 154). The PV value is
 export-only: 119.7 of the 191.9 MWn grid-connected, the plants that export all their
 output, because REE's feed sees grid injection. Both values are carried forward and
-raised to the highest output observed so far; observed PV reached 179.1 MW by May 2026,
-50 % above the table (`docs/decisions.md` section 19). The carry-forward is my
-assumption, because no island figure is published for 2025 or 2026.
+raised to the highest output observed so far. Observed PV first exceeds the table in
+December 2025 (142.6 MW) and reaches 179.1 MW in May 2026, 50 % above the table's
+119.7 MW; wind peaks at 258.1 MW (August 2025), below its 295.2 MW
+(`results/official_headline/capacity_monthly.csv`). The carry-forward is my assumption,
+because no island figure is published for 2025 or 2026.
 An hour that would exceed its cap is held there and its excess moves to the month's
 other hours in proportion to the shape. Over the headline period 200 hours sit at the
 cap. May 2026 leaves 0.6 of 11.5 GWh (5.3 %) unplaced, and the cause is the shape, not
