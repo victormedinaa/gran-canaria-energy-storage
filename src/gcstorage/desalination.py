@@ -38,6 +38,7 @@ from gcstorage.combined import (
 )
 from gcstorage.config import ChiraConfig, DesalinationConfig, load_chira_config
 from gcstorage.fleet import (
+    LAST_WEEKDAY,
     LOCAL_ZONE,
     BaselineProfile,
     FleetSchedule,
@@ -69,6 +70,8 @@ SPARE_SWEEP_FILE: Final = "spare_sweep.csv"
 COMBINED_METADATA: Final = "combined_run.json"
 SWEEP_METRICS: Final = ("absorbed_gwh", "displaced_gwh", "spilled_above_spare_gwh")
 SUMMARY_GROUP: Final = ("fleet", "baseline", "policy")
+NIGHT_HOURS: Final = range(8)
+MIDDAY_HOURS: Final = range(10, 15)
 BANDS: Final = ("shape", "start", "grid")
 
 
@@ -293,25 +296,35 @@ def fleet_table(config: DesalinationConfig) -> pd.DataFrame:
 def curtailment_by_local_hour(limits: Mapping[str, DispatchLimits]) -> pd.DataFrame:
     """Return per shape the curtailment by Canary local hour and the tariff-peak share.
 
-    Rows are local hours 0 to 23 with mean curtailment in MW, then ``peak_share`` (the
-    share of curtailed energy in weekday tariff-peak hours, see
-    :func:`gcstorage.fleet.tariff_peak_hours`) and ``peak_hours_share`` (the share of
-    hours that are tariff-peak). This is the observed side of the tariff inference.
+    Rows are local hours 0 to 23 with mean curtailment in MW, then shares of curtailed
+    energy: ``peak_share`` in weekday tariff-peak hours (see
+    :func:`gcstorage.fleet.tariff_peak_hours`), ``night_share`` from 00:00 to 08:00
+    local time on all days, ``midday_share`` from 10:00 to 15:00 on all days and
+    ``weekday_midday_share`` from 10:00 to 15:00 on weekdays; last ``peak_hours_share``,
+    the share of hours that are tariff-peak. This is the observed side of the tariff
+    inference.
     """
     columns = {}
     for shape, shape_limits in limits.items():
         curtailment = shape_limits.absorbable_mw.clip(lower=0.0)
-        local_hour = shape_limits.index.tz_convert(LOCAL_ZONE).hour
+        local_hour = np.asarray(shape_limits.index.tz_convert(LOCAL_ZONE).hour)
         peak = tariff_peak_hours(shape_limits.index)
-        by_hour = curtailment.groupby(np.asarray(local_hour)).mean()
-        extra = pd.Series(
-            {
-                "peak_share": curtailment[peak].sum() / curtailment.sum(),
-                "peak_hours_share": peak.mean(),
-            }
-        )
+        midday = np.isin(local_hour, list(MIDDAY_HOURS))
+        masks = {
+            "peak_share": peak,
+            "night_share": np.isin(local_hour, list(NIGHT_HOURS)),
+            "midday_share": midday,
+            "weekday_midday_share": midday & _weekdays(shape_limits.index),
+        }
+        shares = {name: curtailment[mask].sum() / curtailment.sum() for name, mask in masks.items()}
+        extra = pd.Series({**shares, "peak_hours_share": peak.mean()})
+        by_hour = curtailment.groupby(local_hour).mean()
         columns[shape] = pd.concat([by_hour.rename(index=str), extra])
     return pd.DataFrame(columns).rename_axis("local_hour")
+
+
+def _weekdays(index: pd.DatetimeIndex) -> np.ndarray:
+    return np.asarray(index.tz_convert(LOCAL_ZONE).day_of_week) <= LAST_WEEKDAY
 
 
 def run_desalination(config: DesalinationConfig) -> pd.DataFrame:

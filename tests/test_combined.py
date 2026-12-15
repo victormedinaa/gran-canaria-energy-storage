@@ -204,6 +204,16 @@ def test_curtailment_by_local_hour_shares_are_hand_computed() -> None:
     assert table["peak_hours_share"] == pytest.approx(0.75)
 
 
+def test_midday_shares_separate_weekdays_from_weekends() -> None:
+    index = pd.DatetimeIndex(["2025-07-12 09:00", "2025-07-14 09:00", "2025-07-14 23:00"], tz="UTC")
+    limits = DispatchLimits(pd.Series([4.0, 4.0, 2.0], index), pd.Series(0.0, index))
+    table = curtailment_by_local_hour({"central": limits})["central"]
+    assert table["midday_share"] == pytest.approx(0.8)
+    assert table["weekday_midday_share"] == pytest.approx(0.4)
+    assert table["peak_share"] == pytest.approx(0.4)
+    assert table["night_share"] == pytest.approx(0.2)
+
+
 @pytest.mark.parametrize(
     "baseline", [[5.0, 0.0, 5.0], [5.0, 5.0, 0.0]], ids=["cut_late", "cut_early"]
 )
