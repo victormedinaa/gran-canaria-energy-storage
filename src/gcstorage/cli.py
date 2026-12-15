@@ -18,6 +18,7 @@ from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.errors import GcStorageError, NoValidCurveError
 from gcstorage.esios import TOKEN_VARIABLE
 from gcstorage.http import RetryPolicy
+from gcstorage.indicator_info import IndicatorInfo
 from gcstorage.official import OfficialCurtailmentArchive, annual_totals
 from gcstorage.pipeline import (
     load_hourly,
@@ -77,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_last_day(commands)
     _add_compare_official(commands)
     _add_official_series(commands)
+    _add_indicator_info(commands)
     _add_crosscheck(commands)
     return parser
 
@@ -102,6 +104,18 @@ def _add_official_series(commands: argparse._SubParsersAction[argparse.ArgumentP
     series.add_argument("--config", type=Path, default=HEADLINE_CONFIG, help="run config")
     series.add_argument("--output", type=Path, default=OFFICIAL_SERIES, help="output CSV")
     series.set_defaults(handler=_official_series)
+
+
+def _add_indicator_info(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    info = commands.add_parser(
+        "indicator-info",
+        help="print name, time step and geographies of e·sios indicators; needs ESIOS_TOKEN",
+    )
+    info.add_argument("indicators", type=int, nargs="+", help="e·sios indicator ids")
+    info.add_argument("--start", type=date.fromisoformat, required=True, help="first UTC day")
+    info.add_argument("--end", type=date.fromisoformat, required=True, help="last UTC day")
+    info.add_argument("--cache-dir", type=Path, default=Path("data/cache"))
+    info.set_defaults(handler=_indicator_info)
 
 
 def _add_crosscheck(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -292,6 +306,13 @@ def _official_series(args: argparse.Namespace) -> None:
     annual.to_csv(annual_path, float_format="%.4f")
     sys.stdout.write(window.to_string() + "\n" + annual.to_string() + "\n")
     sys.stdout.write(f"written: {args.output} and {annual_path}\n")
+
+
+def _indicator_info(args: argparse.Namespace) -> None:
+    token = SecretToken.from_env(TOKEN_VARIABLE)
+    info = IndicatorInfo(RawCache(args.cache_dir), build_http(RetryPolicy(), token), token)
+    for indicator in args.indicators:
+        sys.stdout.write(info.summary(indicator, args.start, args.end).describe() + "\n")
 
 
 def _crosscheck(args: argparse.Namespace) -> None:
