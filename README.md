@@ -229,9 +229,11 @@ Monthly rows for every run are in `results/chira/runs.csv`.
 **Scenario study: no plant's hourly load, spare capacity or tank volume is public, so
 every fleet parameter is swept.** On the same calibrated curtailment, the whole island's
 seawater desalination, moving production within each day, would have displaced about
-14 GWh of thermal generation over the 22 months at 10 % spare capacity, against 218 GWh
-for Chira. The benefit grows almost linearly with spare capacity, reaches 38 GWh at 25 %,
-and is zero at zero spare capacity or with no product-water tank.
+14 GWh of thermal generation over the 22 months at 10 % spare capacity under perfect
+foresight (7.7 to 27.3 GWh across curtailment shapes, specific energies and the tank's
+level at the daily reset), against 218 GWh for Chira. The benefit grows almost linearly
+with spare capacity, reaches 38 GWh at 25 %, and is zero at zero spare capacity or with
+no product-water tank.
 
 I model two fleets, each as one aggregate load (`results/desalination/fleets.csv`;
 sources in `docs/decisions.md` sections 26 and 27):
@@ -247,18 +249,19 @@ cited paper to check its origin or island scope, so I derive the load from volum
 specific energy instead.
 
 Totals over the 22 months at central values: central shape, 3.93 kWh/m3, 10 % spare
-capacity, a 12-hour tank, flat baseline. Range: three hourly shapes times three specific
-energies (`results/desalination/headline_summary.csv`):
+capacity, a 12-hour tank half full at 00:00 UTC, flat baseline. Range: three hourly
+shapes times three specific energies, and three hourly shapes times three tank levels at
+00:00 UTC (`results/desalination/headline_summary.csv`, `grid_min` and `grid_max`):
 
 | Scenario study | Greedy rule | Rolling day-ahead plan | Perfect foresight |
 |---|---:|---:|---:|
-| Island fleet: curtailment absorbed, GWh | 14.4 (11.9 to 28.6) | 14.6 (12.2 to 29.0) | 14.4 (11.9 to 27.3) |
-| Island fleet: thermal displaced, GWh | 13.9 (10.7 to 25.9) | 14.1 (11.3 to 26.6) | 14.4 (11.9 to 27.3) |
-| Island fleet: CO2 avoided, t, Canary-wide factors, pro rata | 9,458 (7,277 to 17,669) | 9,411 (7,491 to 17,987) | 9,906 (8,183 to 18,722) |
-| Island fleet: CO2 avoided, t, most-emitting unit first | 12,607 (9,758 to 23,807) | 10,963 (8,233 to 23,052) | 13,102 (10,847 to 24,862) |
-| Council plants: curtailment absorbed, GWh | 2.71 (2.19 to 5.43) | 2.75 (2.26 to 5.48) | 2.75 (2.20 to 5.26) |
-| Council plants: thermal displaced, GWh | 2.64 (1.97 to 4.99) | 2.69 (2.13 to 5.07) | 2.75 (2.20 to 5.26) |
-| Council plants: CO2 avoided, t, pro rata | 1,805 (1,347 to 3,404) | 1,777 (1,401 to 3,413) | 1,890 (1,518 to 3,610) |
+| Island fleet: curtailment absorbed, GWh | 14.4 (0.00 to 28.6) | 14.6 (4.15 to 29.0) | 14.4 (7.65 to 27.3) |
+| Island fleet: thermal displaced, GWh | 13.9 (0.00 to 25.9) | 14.1 (4.15 to 26.6) | 14.4 (7.65 to 27.3) |
+| Island fleet: CO2 avoided, t, Canary-wide factors, pro rata | 9,458 (0 to 17,669) | 9,411 (2,603 to 17,987) | 9,906 (5,217 to 18,722) |
+| Island fleet: CO2 avoided, t, most-emitting unit first | 12,607 (0 to 23,807) | 10,963 (1,855 to 23,052) | 13,102 (6,952 to 24,862) |
+| Council plants: curtailment absorbed, GWh | 2.71 (0.00 to 5.43) | 2.75 (0.87 to 5.48) | 2.75 (1.52 to 5.26) |
+| Council plants: thermal displaced, GWh | 2.64 (0.00 to 4.99) | 2.69 (0.87 to 5.07) | 2.75 (1.52 to 5.26) |
+| Council plants: CO2 avoided, t, pro rata | 1,805 (0 to 3,404) | 1,777 (549 to 3,413) | 1,890 (1,038 to 3,610) |
 
 Shifting load has no round-trip loss. Under perfect foresight every MWh absorbed
 displaces one MWh of thermal output; Chira returns 0.75 MWh per MWh pumped at the central
@@ -302,13 +305,32 @@ baseline, central shape and specific energy, 22 months
 
 With no tank every value is 0.00. The benefit falls in proportion to spare capacity and
 only reaches zero at zero; it does not have a threshold below which it collapses. A
-drought year in which the plants run flat out removes it entirely. The tank matters only
-above 10 % spare capacity, and 12 hours of production already hold everything a day
-needs. On the 2021 plan's table the council's four plants have 40,000 m3/day of capacity
-against the 43,000 m3/day the Cabildo reports producing, so on those figures they have
-no spare capacity at all (`docs/decisions.md` section 27).
+drought year in which the plants run flat out removes it entirely. The tank's size
+matters only above 10 % spare capacity, and 12 hours of production already hold
+everything a day needs; the level it starts each day at matters at 10 % too (below). On
+the 2021 plan's table the council's four plants have 40,000 m3/day of capacity against
+the 43,000 m3/day the Cabildo reports producing, so on those figures they have no spare
+capacity at all (`docs/decisions.md` section 27).
 
 ![Figure 2: thermal energy displaced against spare-capacity fraction](docs/figures/desalination_spare_capacity.png)
+
+**The tank level at the daily reset.** No source gives it. I assume half full at 00:00
+UTC as the central value and sweep empty and full. Island fleet at central values,
+central shape, flat baseline, thermal energy displaced in GWh
+(`results/desalination/runs.csv`; `start_min` and `start_max` in
+`headline_summary.csv`):
+
+| Tank at 00:00 UTC | Empty | Half full, assumed | Full |
+|---|---:|---:|---:|
+| Greedy rule | 13.87 | 13.87 | 0.00 |
+| Rolling day-ahead plan | 13.87 | 14.14 | 4.15 |
+| Perfect foresight | 13.87 | 14.43 | 7.65 |
+
+A full tank forces each day to lower load before it can raise it. The greedy rule never
+lowers load first, so it displaces nothing. Under perfect foresight a full tank roughly
+halves the benefit, because the curtailment that comes just after the reset finds the
+load with no room to rise. An empty tank costs 0.56 GWh. This spread sets the lower end
+of every range in the table above.
 
 **The tariff calendar does not keep desalination away from most curtailment.** The
 Canary network-tariff calendar (BOE-A-2020-1066 art. 7) makes 10:00 to 15:00 and 18:00
@@ -316,11 +338,16 @@ to 22:00 on weekdays the dearest hours, and the one plant profile on record fall
 the day. I expected that to push load away from curtailed hours. That expectation is my
 inference from those two sources, and the data do not support it: weekday peak periods
 are 26.8 % of the hours but hold 13.4 % of curtailed energy under the central shape and
-19.7 % and 21.9 % under the other two, because most curtailment falls at night and in the
-afternoon (`results/desalination/curtailment_by_local_hour.csv`). A tariff-shaped
-baseline, with peak hours at half the load of the others, displaces less than a flat
-one under perfect foresight: 11.8 GWh (11.3 to 23.3) for the island and 2.29 GWh for the
-council plants, because it uses up the spare power at night when the wind is curtailed.
+19.7 % and 21.9 % under the other two (`results/desalination/curtailment_by_local_hour.csv`).
+Summing that file's hourly means, 49 % and 43 % of curtailed energy falls between 00:00
+and 08:00 local time under the central and high shapes. Under the neutral shape only
+21 % does and 60 % falls between 10:00 and 18:00, but the peak periods leave out 15:00
+to 18:00 and weekends. A tariff-shaped baseline, with weekday peak hours set at half the
+load of the others, displaces less than a flat one under perfect foresight: 11.8 GWh
+(7.9 to 23.3) for the island and 2.29 GWh for the council plants. At 10 % spare capacity
+the power limit caps the other weekday hours, so peak hours run at 0.73 of them in
+effect and the fleet has no spare power left in weekday off-peak hours, which include
+the night.
 
 ## The lever the Cabildo controls versus storage it does not
 
@@ -507,17 +534,17 @@ flowchart LR
   day-ahead wind, PV or curtailment forecast for Gran Canaria, so the rolling plan
   forecasts its limits as half yesterday's value and half the 28-day mean of the same
   hour.
-- **Desalination.** Each fleet is one load with a baseline (flat, or lower in the
-  weekday tariff-peak hours), a power limit of mean load over one minus the spare
-  fraction, and a product-water tank of so many hours of mean production that starts
-  each UTC day half full. Each day keeps its water volume. Load rises only on
-  curtailment and falls only where thermal output is above its floor; a change that
-  cannot be matched (to close the day) is booked as thermal output added or curtailment
-  induced, so displacement only counts output above the floor. The three policies are
-  those of Chira on the same forecaster. Fleets reach the policies through a
-  `DesalinationFleet` interface; `RecordedFleet` reads hourly metered load and limits,
-  so the Consejo Insular de Aguas' plant data can replace the sweeps without changing
-  policies or reports.
+- **Desalination.** Each fleet is one load with a baseline (flat, or lower in the weekday
+  tariff-peak hours), a power limit of mean load over one minus the spare fraction, and
+  a product-water tank of so many hours of mean production that starts each UTC day at a
+  fixed level (half full central, empty and full swept). Each day keeps its water
+  volume. Load rises only on curtailment and falls only where thermal output is above
+  its floor; a change that cannot be matched (to close the day) is booked as thermal
+  output added or curtailment induced, so displacement only counts output above the
+  floor. The three policies are those of Chira on the same forecaster. Fleets reach the
+  policies through a `DesalinationFleet` interface; `RecordedFleet` reads hourly metered
+  load and limits, so the Consejo Insular de Aguas' plant data can replace the sweeps
+  without changing policies or reports.
 
 Design choices, sources and evidence are in [docs/decisions.md](docs/decisions.md).
 
@@ -576,10 +603,15 @@ the island's curtailment, hour by hour.
 - CO2 factors are yearly Canary-wide averages per technology, not Gran Canaria's or
   marginal ones. e·sios 10356, Gran Canaria's real-time CO2, timed out for whole months.
 - Desalination is a scenario study: one aggregate load per fleet, with spare capacity,
-  tank size, specific energy and baseline swept, not measured. No minimum on or off
-  time per train, no membrane or water-quality limit, no part-load efficiency and no
-  hourly water demand are modelled. Each UTC day keeps its volume, which is local
-  midnight only in winter. The island volume is 2019 production from the plan.
+  tank size, specific energy and baseline swept, not measured. No minimum on or off time
+  per train, no membrane or water-quality limit, no part-load efficiency and no hourly
+  water demand are modelled. Each UTC day keeps its volume, which is local midnight only
+  in winter. The tank returns to the same level at every 00:00 UTC reset, and under the
+  central shape 49 % of the curtailed energy falls between 00:00 and 08:00 local time,
+  just after it. The reset level therefore decides how much of that curtailment the load
+  can take: from 7.65 GWh with a full tank to 14.43 GWh half full for the island under
+  perfect foresight. A real tank carries its level across days, which this model cannot
+  represent. The island volume is 2019 production from the plan.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
 
@@ -609,13 +641,13 @@ results.
 - CO2: yearly Canary-wide average factors per technology, not marginal and not Gran
   Canaria's; two dispatch orders bracket which units are displaced.
 - Must-run scenarios: floor relaxations of 30 and 60 MW.
-- Desalination: spare capacity 0 to 25 % with 10 % central (swept); tank 0, 6, 12 and
-  24 h of mean production with 12 h central (swept); specific energy 3.93 kWh/m3 as the
-  midpoint of the sourced 3.76 to 4.1 (swept); tank half full at 00:00 UTC; tariff
-  baseline with weekday peak hours at half the load of the other hours; national
-  holidays ignored in the tariff calendar; specific energy constant across load levels;
-  one aggregate load per fleet with no minimum on or off time per train beyond the
-  hour.
+- Desalination: spare capacity 0 to 25 % with 10 % central (swept); tank 0, 6, 12 and 24 h
+  of mean production with 12 h central (swept); specific energy 3.93 kWh/m3 as the
+  midpoint of the sourced 3.76 to 4.1 (swept); tank half full at 00:00 UTC as the
+  central value, with empty and full swept; tariff baseline with weekday peak hours at
+  half the load of the other hours; national holidays ignored in the tariff calendar;
+  specific energy constant across load levels; one aggregate load per fleet with no
+  minimum on or off time per train beyond the hour.
 
 ## What did not work
 

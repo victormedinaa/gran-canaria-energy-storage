@@ -572,7 +572,8 @@ Choice: an aggregate load per fleet. Each UTC day keeps its water volume, so the
 change of load from the baseline sums to zero over the day. Load stays within 0 and the
 power limit, mean load over one minus the spare fraction. A product-water tank of `h`
 hours of mean production absorbs the difference between production and an unchanged
-consumption; it starts every 00:00 UTC at half full (assumed) and returns there. Load
+consumption; it starts every 00:00 UTC at a fixed level and returns there. Half full
+is the assumed central level; empty and full are swept (section 30). Load
 rises only to take curtailment, and falls only where thermal output is above its floor
 under Chira's headline rule (section 22). Each hour's change is split into curtailment
 absorbed, thermal output reduced above the floor, thermal output added and curtailment
@@ -611,7 +612,13 @@ Swept: spare fraction 0, 0.025, 0.05, 0.10, 0.15, 0.20, 0.25 (section 27); tank 
 1,094,608 m3, about 5 days of urban supply, but no plant tank volumes); specific energy
 3.76 kWh/m3 (EMALSA's Las Palmas III, iAgua, 31-05-2024, from the study) to 4.1 kWh/m3
 (49,435 MWh over 33,000 m3/day for a year at the Sureste plant, arithmetic on
-doi:10.3390/jmse11020353), with 3.93 as an assumed midpoint.
+doi:10.3390/jmse11020353), with 3.93 as an assumed midpoint; tank level at 00:00 UTC
+empty, half full and full, with half full assumed central. The tank level runs at
+central specific energy, spare and tank size for every shape, and its spread enters the
+grid band of `headline_summary.csv` (`start_min`, `start_max`). Island fleet, central
+shape, perfect foresight: 13.87, 14.43 and 7.65 GWh displaced for empty, half and full;
+the greedy rule displaces nothing with a full tank, because it never lowers load before
+raising it.
 
 Baseline profiles: flat, and tariff-shaped. BOE-A-2020-1066 art. 7 (consolidated text of
 05-02-2025, opened 2026-12-15) sets the Canary seasons and the six-period calendar: on
@@ -619,7 +626,8 @@ weekdays the dearest period of every season runs 10:00 to 15:00 and 18:00 to 22:
 local time, 00:00 to 08:00 is period 6, and Saturdays, Sundays, holidays and 6 January
 are period 6 all day. The tariff baseline runs those weekday hours at half the load of
 the other hours (assumed ratio), keeps each day's volume, and holds the other hours at
-the power limit when the volume needs it. National holidays are not modelled.
+the power limit when the volume needs it. At 10 % spare capacity that cap binds on weekdays,
+so peak hours run at 0.73 of the other hours in effect. National holidays are not modelled.
 
 The claim that the calendar pushes desalination away from curtailed hours is my
 inference from two sources: the calendar above, and the one plant profile on record
