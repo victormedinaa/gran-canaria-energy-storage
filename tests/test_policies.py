@@ -49,7 +49,7 @@ def test_energy_balance_and_limits_hold(
     dispatch = policy.dispatch(limits, plant)
     check_dispatch(dispatch, limits, plant)
     assert not ((dispatch.pump_mw > 1e-9) & (dispatch.turbine_mw > 1e-9)).any()
-    metrics = dispatch_metrics(dispatch, plant, None)
+    metrics = dispatch_metrics(dispatch, plant, {})
     assert (metrics["losses_gwh"] >= -1e-9).all()
 
 
@@ -84,11 +84,11 @@ def test_metrics_match_hand_computed_values() -> None:
     plant = StorageSpec(1000.0, 200.0, 200.0, round_trip_efficiency=0.81)
     limits = limits_from([100.0, 0.0], [0.0, 500.0])
     dispatch = GreedyPolicy().dispatch(limits, plant)
-    total = dispatch_metrics(dispatch, plant, lambda displaced: displaced * 0.7).loc["total"]
+    total = dispatch_metrics(dispatch, plant, {"flat": lambda mw: mw * 0.7}).loc["total"]
     assert dispatch.turbine_mw.iloc[1] == pytest.approx(81.0)
     assert total["absorbed_gwh"] == pytest.approx(0.1)
     assert total["displaced_gwh"] == pytest.approx(0.081)
-    assert total["co2_avoided_t"] == pytest.approx(56.7)
+    assert total["co2_avoided_flat_t"] == pytest.approx(56.7)
     assert total["losses_gwh"] == pytest.approx(0.019)
     assert total["equivalent_cycles"] == pytest.approx(0.09)
 

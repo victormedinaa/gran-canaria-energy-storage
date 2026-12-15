@@ -1,12 +1,12 @@
 """Monthly and total metrics of one storage dispatch.
 
 Per period: ``absorbed_gwh`` (curtailed energy pumped), ``displaced_gwh`` (thermal energy
-replaced by generation), ``co2_avoided_t`` (displaced energy times the hour's thermal CO2
-intensity), ``equivalent_cycles`` (energy drawn from the inventory over its size) and
+replaced by generation), ``co2_avoided_<name>_t`` (tCO2 avoided under each named CO2
+valuation), ``equivalent_cycles`` (energy drawn from the inventory over its size) and
 ``losses_gwh`` (absorbed minus displaced minus the change in stored energy).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Final
 
 import numpy as np
@@ -24,7 +24,7 @@ Co2Valuation = Callable[[pd.Series], pd.Series]
 
 
 def dispatch_metrics(
-    dispatch: Dispatch, storage: StorageSpec, co2: Co2Valuation | None
+    dispatch: Dispatch, storage: StorageSpec, co2: Mapping[str, Co2Valuation]
 ) -> pd.DataFrame:
     """Return one row per Canary-local month plus a ``total`` row.
 
@@ -35,8 +35,8 @@ def dispatch_metrics(
     storage
         The plant the schedule was made for.
     co2
-        Maps displaced MW per hour to tCO2 avoided per hour; ``None`` leaves
-        ``co2_avoided_t`` empty.
+        Named valuations, each mapping displaced MW per hour to tCO2 avoided per hour; an
+        empty mapping adds no CO2 column.
     """
     index = pd.DatetimeIndex(dispatch.pump_mw.index)
     drawn = dispatch.turbine_mw / storage.leg_efficiency
@@ -44,11 +44,12 @@ def dispatch_metrics(
         {
             "absorbed_gwh": dispatch.pump_mw / MWH_PER_GWH,
             "displaced_gwh": dispatch.turbine_mw / MWH_PER_GWH,
-            "co2_avoided_t": _co2(dispatch.turbine_mw, co2),
             "equivalent_cycles": drawn / storage.energy_mwh,
         },
         index=index,
     )
+    for name, valuation in co2.items():
+        frame[f"co2_avoided_{name}_t"] = _co2(dispatch.turbine_mw, valuation)
     labels = local_month_labels(index).to_numpy()
     monthly = frame.groupby(labels).sum(min_count=1)
     stored_change = _stored_change(dispatch.soc_mwh, labels) / MWH_PER_GWH
@@ -58,9 +59,7 @@ def dispatch_metrics(
     return monthly
 
 
-def _co2(turbine_mw: pd.Series, co2: Co2Valuation | None) -> pd.Series:
-    if co2 is None:
-        return pd.Series(float("nan"), index=turbine_mw.index)
+def _co2(turbine_mw: pd.Series, co2: Co2Valuation) -> pd.Series:
     avoided = co2(turbine_mw).reindex(turbine_mw.index)
     if (avoided.isna() & (turbine_mw > 0)).any():
         raise CoverageError("CO2 valuation is missing for hours in which the plant generates")
