@@ -11,9 +11,18 @@ data:
     - {name: era5_southeast, latitude: 27.75, longitude: -15.50}
   pv_sites: *sites
 capacity:
-  kind: observed_peak
-  window_days: 90
-  quantile: 0.995
+  kind: tabulated_observed_floor
+  points:
+    - "on": 2024-12-31
+      wind_mw: 295.2
+      solar_pv_mw: 119.7
+      source: >-
+        Anuario Energetico de Canarias 2024, Gran Canaria at 31 Dec 2024: wind Tabla 143
+        (PDF page 212); PV nominal, installations exporting all output, Tabla 154 (PDF page 236)
+    - "on": 2026-12-31
+      wind_mw: 295.2
+      solar_pv_mw: 119.7
+      source: assumed, 2024 values carried forward; no official island value for 2025 or 2026
 curtailment:
   floor_quantile: 0.05
   margins_mw: [20.0, 40.0, 80.0]
