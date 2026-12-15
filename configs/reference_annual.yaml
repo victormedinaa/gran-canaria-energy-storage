@@ -1,0 +1,41 @@
+- year: 2019
+  source: Anuario Energetico de Canarias 2023, Tabla 60 (p. 99) and Tabla 64 (p. 106); energy put into the grid
+  url: https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf
+  gwh: {total_generation: 3406, wind: 489, solar_pv: 55}
+- year: 2020
+  source: Anuario Energetico de Canarias 2023, Tabla 60 (p. 99) and Tabla 64 (p. 106); energy put into the grid
+  url: https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf
+  gwh: {total_generation: 3182, wind: 490, solar_pv: 53}
+- year: 2021
+  source: Anuario Energetico de Canarias 2023, Tabla 60 (p. 99) and Tabla 64 (p. 106); energy put into the grid
+  url: https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf
+  gwh: {total_generation: 3184, wind: 613, solar_pv: 56}
+- year: 2022
+  source: Anuario Energetico de Canarias 2023, Tabla 60 (p. 99) and Tabla 64 (p. 106); energy put into the grid
+  url: https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf
+  gwh: {total_generation: 3269, wind: 665, solar_pv: 110}
+- year: 2023
+  source: Anuario Energetico de Canarias 2023, Tabla 62 (p. 103); energy put into the grid by technology
+  url: https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf
+  gwh:
+    total_generation: 3326
+    steam_turbine: 612
+    diesel_engine: 110
+    gas_turbine: 39.2
+    combined_cycle: 1800
+    wind: 634
+    solar_pv: 130
+- year: 2025
+  source: >-
+    Red Electrica, El sistema electrico en las Islas Canarias 2025, p. 1 (Canary demand at
+    busbars 8,998 GWh; Gran Canaria 37.6 %, so 3,383 GWh) and p. 2 (Gran Canaria
+    generation shares by technology)
+  url: https://www.ree.es/sites/default/files/publication/2026/07/downloadable/folleto-canarias-digital.pdf
+  gwh: {demand: 3383.2}
+  shares:
+    wind: 0.199
+    solar_pv: 0.059
+    diesel_engine: 0.025
+    gas_turbine: 0.016
+    steam_turbine: 0.172
+    combined_cycle: 0.526
