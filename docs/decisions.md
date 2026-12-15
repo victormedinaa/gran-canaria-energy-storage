@@ -621,11 +621,16 @@ are period 6 all day. The tariff baseline runs those weekday hours at half the l
 the other hours (assumed ratio), keeps each day's volume, and holds the other hours at
 the power limit when the volume needs it. National holidays are not modelled.
 
-The claim that the calendar pushes desalination away from midday solar surplus is my
-inference from two sources: the calendar above and the observed generation, in which PV
-output and curtailment peak around midday. The one plant profile on record (Sureste,
-doi:10.3390/jmse11020353) "falls during the day" and tracks the price of energy. No
-source states the inference.
+The claim that the calendar pushes desalination away from curtailed hours is my
+inference from two sources: the calendar above, and the one plant profile on record
+(Sureste, doi:10.3390/jmse11020353), which "falls during the day" and tracks the price
+of energy. No source states it. The calibrated curtailment does not support it
+(`results/desalination/curtailment_by_local_hour.csv`): weekday peak periods are 26.8 %
+of the hours and hold 13.4 %, 19.7 % and 21.9 % of curtailed energy under the central,
+high and neutral shapes, because curtailment peaks at night (wind) and from 13:00 to
+16:00 local time. Under the tariff baseline the fleet runs on weekdays at its power limit outside
+the peak hours whenever spare capacity is below 3/16, so it cannot raise load on
+night-time curtailment, and it displaces less than the flat baseline.
 
 ## 31. Chira and desalination on the same curtailment
 
