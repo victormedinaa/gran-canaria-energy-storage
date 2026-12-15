@@ -82,3 +82,71 @@ def _style(axis: Axes) -> None:
     axis.tick_params(colors=TEXT_SECONDARY)
     axis.yaxis.label.set_color(TEXT_SECONDARY)
     axis.legend(frameon=False, loc="upper left", labelcolor=TEXT_PRIMARY, fontsize=8)
+
+
+def plot_official_comparison(monthly: pd.DataFrame, diagnostics: pd.DataFrame, path: Path) -> Path:
+    """Plot official monthly curtailment against the raw estimate and its range, and the
+    share of high-wind hours that the estimator used for calibration.
+    """
+    months = pd.to_datetime(monthly.index)
+    figure = Figure(figsize=(10, 6.5))
+    top, bottom = figure.subplots(2, 1, sharex=True)
+    top.fill_between(
+        months,
+        monthly["raw_low_gwh"],
+        monthly["raw_high_gwh"],
+        color=SERIES_2,
+        alpha=0.25,
+        linewidth=0,
+        label="Raw estimate range",
+    )
+    top.plot(
+        months,
+        monthly["raw_central_gwh"],
+        color=SERIES_2,
+        linewidth=2,
+        marker="o",
+        markersize=5,
+        label="Raw estimate, central",
+    )
+    top.plot(
+        months,
+        monthly["official_total_gwh"],
+        color=SERIES_1,
+        linewidth=2,
+        marker="o",
+        markersize=5,
+        label="Official e·sios (2202); calibrated series equals it",
+    )
+    top.set_ylabel("GWh per month")
+    bottom.plot(
+        months,
+        diagnostics.loc[monthly.index, "high_wind_in_calibration_set"],
+        color=SERIES_1,
+        linewidth=2,
+        marker="o",
+        markersize=5,
+        label="High-wind hours used for calibration",
+    )
+    bottom.plot(
+        months,
+        diagnostics.loc[monthly.index, "constrained_fraction"],
+        color=SERIES_3,
+        linewidth=2,
+        marker="o",
+        markersize=5,
+        label="All hours marked possibly curtailed",
+    )
+    bottom.set_ylabel("Fraction of hours")
+    bottom.set_ylim(0, 1)
+    for axis in (top, bottom):
+        _style(axis)
+    figure.suptitle(
+        "Gran Canaria 2025: official monthly curtailment vs the ERA5 estimate",
+        color=TEXT_PRIMARY,
+        fontsize=11,
+    )
+    figure.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(path, dpi=DPI)
+    return path

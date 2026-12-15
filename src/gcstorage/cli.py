@@ -21,7 +21,9 @@ from gcstorage.http import RetryPolicy
 from gcstorage.official import OfficialCurtailmentArchive
 from gcstorage.pipeline import (
     load_hourly,
+    run_crosscheck,
     run_curtailment,
+    run_official_comparison,
     source_routes,
     to_sites,
     weather_window,
@@ -40,6 +42,8 @@ SMOKE_CONFIG = Path("configs/smoke.yaml")
 HEADLINE_CONFIG = Path("configs/headline.yaml")
 REFERENCE_TABLE = Path("configs/reference_annual.yaml")
 SMOKE_FIGURE = Path("docs/figures/smoke_curtailment.png")
+ESIOS_2025_CONFIG = Path("configs/esios_2025.yaml")
+OFFICIAL_FIGURE = Path("docs/figures/official_vs_estimate_2025.png")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -69,7 +73,33 @@ def build_parser() -> argparse.ArgumentParser:
     _add_curtailment(commands)
     _add_reconcile(commands)
     _add_last_day(commands)
+    _add_compare_official(commands)
+    _add_crosscheck(commands)
     return parser
+
+
+def _add_compare_official(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    compare = commands.add_parser(
+        "compare-official",
+        help="compare the estimate with e·sios monthly curtailment and calibrate to it",
+    )
+    compare.add_argument("--config", type=Path, default=ESIOS_2025_CONFIG, help="run config")
+    compare.add_argument("--output-dir", type=Path, default=Path("results/official_2025"))
+    compare.add_argument("--figure", type=Path, default=OFFICIAL_FIGURE, help="output figure")
+    compare.set_defaults(handler=_compare_official)
+
+
+def _add_crosscheck(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    crosscheck = commands.add_parser(
+        "crosscheck", help="compare e·sios with the public endpoint on days both have cached"
+    )
+    crosscheck.add_argument("--start", type=date.fromisoformat, default=date(2025, 1, 1))
+    crosscheck.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 10))
+    crosscheck.add_argument("--cache-dir", type=Path, default=Path("data/cache"))
+    crosscheck.add_argument(
+        "--output", type=Path, default=Path("results/crosscheck/visiona_vs_esios_2025.csv")
+    )
+    crosscheck.set_defaults(handler=_crosscheck)
 
 
 def _add_smoke(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -224,6 +254,24 @@ def _reconcile(args: argparse.Namespace) -> None:
     with pd.option_context("display.width", 120):
         sys.stdout.write(table.to_string(index=False) + "\n")
     sys.stdout.write(f"written: {path}\n")
+
+
+def _compare_official(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    result = run_official_comparison(config, args.output_dir, args.figure)
+    with pd.option_context("display.width", 160):
+        sys.stdout.write(result.annual.to_string(index=False) + "\n")
+        sys.stdout.write(result.correlations.to_string() + "\n")
+    sys.stdout.write(f"outputs: {args.output_dir}  figure: {args.figure}\n")
+
+
+def _crosscheck(args: argparse.Namespace) -> None:
+    table = run_crosscheck(args.cache_dir, day_range(args.start, args.end))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(args.output, float_format="%.4f")
+    with pd.option_context("display.width", 160):
+        sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
+    sys.stdout.write(f"written: {args.output}\n")
 
 
 def _last_day(args: argparse.Namespace) -> None:

@@ -9,9 +9,11 @@ from pathlib import Path
 import pandas as pd
 
 from gcstorage.cache import RawCache
+from gcstorage.calibration import MonthlyCalibratedCurtailment, calibrate_to_monthly
 from gcstorage.capacity import CapacitySource, ObservedPeakCapacity, TabulatedCapacity
 from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CapacityConfig, DataConfig, RunConfig, SiteConfig
+from gcstorage.crosscheck import compare_sources
 from gcstorage.curtailment import (
     EstimatedCurtailment,
     EstimationInputs,
@@ -19,10 +21,25 @@ from gcstorage.curtailment import (
     thermal_floor,
 )
 from gcstorage.download import day_range
-from gcstorage.figures import plot_curtailment_window
+from gcstorage.errors import GcStorageError, MissingCacheError
+from gcstorage.figures import plot_curtailment_window, plot_official_comparison
 from gcstorage.hourly import deduplicate, local_dates, to_hourly
+from gcstorage.official import OfficialCurtailmentArchive
+from gcstorage.official_comparison import (
+    annual_comparison,
+    capacity_plausibility,
+    monthly_comparison,
+    rank_correlations,
+    security_rule_diagnostics,
+)
 from gcstorage.provenance import write_run_metadata
-from gcstorage.sources import GenerationSource, SourceName, build_generation_source
+from gcstorage.sources import (
+    CachedSource,
+    GenerationSource,
+    SourceName,
+    build_generation_source,
+    build_source,
+)
 from gcstorage.summary import compare_with_reference, period_totals
 from gcstorage.weather import SHORTWAVE, WIND_SPEED, Era5Archive, Site
 
@@ -111,7 +128,10 @@ def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
     out = config.output_dir
     out.mkdir(parents=True, exist_ok=True)
     conditions = hourly_conditions(
-        run.inputs.observed, run.estimate, config.curtailment.floor_quantile
+        run.inputs.observed,
+        run.estimate,
+        config.curtailment.floor_quantile,
+        config.curtailment.floor_period,
     )
     conditions.to_frame().to_csv(out / "curtailment_hourly.csv.gz", float_format="%.3f")
     run.annual.to_csv(out / "curtailment_annual.csv", float_format="%.4f")
@@ -125,10 +145,105 @@ def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
 
 def write_window_figure(run: CurtailmentRun, config: RunConfig, path: Path) -> Path:
     """Plot the whole run window; intended for short windows such as the smoke week."""
-    floor = thermal_floor(run.inputs.thermal, config.curtailment.floor_quantile)
+    floor = thermal_floor(
+        run.inputs.thermal, config.curtailment.floor_quantile, config.curtailment.floor_period
+    )
     threshold = floor + config.curtailment.central_margin_mw
     title = (
         f"Estimated curtailment, {config.data.start} to {config.data.end} "
         f"(model fitted on this window only)"
     )
     return plot_curtailment_window(run.inputs, run.estimate.estimate, threshold, path, title)
+
+
+@dataclass(frozen=True)
+class OfficialComparison:
+    """Everything the comparison with official monthly curtailment produced."""
+
+    monthly: pd.DataFrame
+    annual: pd.DataFrame
+    calibration: MonthlyCalibratedCurtailment
+    diagnostics: pd.DataFrame
+    correlations: pd.Series
+    plausibility: pd.DataFrame
+
+
+def run_official_comparison(
+    config: RunConfig, output_dir: Path, figure: Path
+) -> OfficialComparison:
+    """Estimate, compare with e·sios monthly curtailment, calibrate and write outputs.
+
+    Raises
+    ------
+    GcStorageError
+        If the config has no press reference to compare against.
+    """
+    if config.reference is None:
+        raise GcStorageError("the config needs a reference block with the press figure")
+    run = run_curtailment(config)
+    official = OfficialCurtailmentArchive(RawCache(config.data.cache_dir)).monthly(
+        config.reference.year
+    )
+    raw = run.estimate.estimate
+    calibration = calibrate_to_monthly(raw, official["total_mwh"])
+    monthly = monthly_comparison(raw, calibration.calibrated, run.inputs.observed, official)
+    diagnostics = security_rule_diagnostics(run.inputs, config.curtailment, official)
+    result = OfficialComparison(
+        monthly,
+        annual_comparison(monthly, config.reference),
+        calibration,
+        diagnostics,
+        rank_correlations(diagnostics),
+        capacity_plausibility(run.inputs, calibration.calibrated),
+    )
+    _write_comparison(result, run, config, output_dir, official)
+    plot_official_comparison(monthly, diagnostics, figure)
+    return result
+
+
+def _write_comparison(
+    result: OfficialComparison,
+    run: CurtailmentRun,
+    config: RunConfig,
+    out: Path,
+    official: pd.DataFrame,
+) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    official.to_csv(out / "official_monthly_mwh.csv", float_format="%.2f")
+    result.monthly.to_csv(out / "monthly_comparison.csv", float_format="%.4f")
+    result.annual.to_csv(out / "annual_comparison.csv", index=False, float_format="%.4f")
+    result.calibration.factors.to_csv(out / "calibration_factors.csv", float_format="%.4f")
+    result.diagnostics.to_csv(out / "security_rule_diagnostics.csv", float_format="%.4f")
+    result.plausibility.to_csv(out / "calibration_plausibility.csv", float_format="%.4f")
+    result.correlations.rename("spearman_with_official").to_csv(
+        out / "security_rule_correlations.csv", float_format="%.4f"
+    )
+    conditions = hourly_conditions(
+        run.inputs.observed,
+        result.calibration,
+        config.curtailment.floor_quantile,
+        config.curtailment.floor_period,
+    )
+    conditions.to_frame().to_csv(out / "calibrated_hourly.csv.gz", float_format="%.3f")
+    write_run_metadata(out, config)
+
+
+def load_native(source: CachedSource, days: Sequence[date]) -> pd.DataFrame:
+    """Return native-step observations of the cached ``days``, overlaps removed."""
+    cached = [day for day in days if source.is_cached(day)]
+    if not cached:
+        raise MissingCacheError("none of the requested days is cached for this source")
+    merged = deduplicate({day: source.observations(day) for day in cached})
+    wanted = pd.Series(local_dates(merged.index)).isin(set(cached)).to_numpy()
+    return merged.loc[wanted]
+
+
+def run_crosscheck(cache_dir: Path, days: Sequence[date]) -> pd.DataFrame:
+    """Compare e·sios with the public endpoint on the ``days`` both have cached."""
+    cache = RawCache(cache_dir)
+    public = build_source("visiona", cache, None)
+    esios = build_source("esios", cache, None)
+    shared = [day for day in days if public.is_cached(day) and esios.is_cached(day)]
+    table = compare_sources(load_native(public, shared), load_native(esios, shared))
+    table.insert(0, "days", len(shared))
+    return table
