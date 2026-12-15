@@ -202,9 +202,11 @@ resumable: rerunning a download skips cached days.
 
 ```bash
 # Unit check, every 4th day: about 90 s of download per year, then seconds
-uv run gcstorage download --start 2023-01-01 --end 2023-12-31 --stride 4 --only generation
+uv run gcstorage download --start 2023-01-01 --end 2023-12-31 --stride 4 --only generation \
+  --config configs/context_2019_2024.yaml
 uv run gcstorage reconcile --year 2023 --stride 4 --config configs/context_2019_2024.yaml
-uv run gcstorage download --start 2025-01-01 --end 2025-12-10 --stride 4 --only generation
+uv run gcstorage download --start 2025-01-01 --end 2025-12-10 --stride 4 --only generation \
+  --config configs/sampled_2025.yaml
 uv run gcstorage reconcile --year 2025 --stride 4 --end 2025-12-10 \
   --config configs/sampled_2025.yaml
 
