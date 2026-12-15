@@ -6,10 +6,17 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from gcstorage.combined import after_shift, joint, pair_totals, shift_first, storage_first
+from gcstorage.combined import (
+    after_shift,
+    joint,
+    lexicographic_order,
+    pair_totals,
+    shift_first,
+    storage_first,
+)
 from gcstorage.config import load_desalination_config
 from gcstorage.desalination import curtailment_by_local_hour, fleet_table, run_keys
-from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
+from gcstorage.fleet import BaselineProfile, FleetSchedule, FleetSpec, SweptFleet
 from gcstorage.forecast import PersistenceClimatology
 from gcstorage.load_shift import GreedyShift, PerfectForesightShift, RollingShift, ShiftPolicy
 from gcstorage.load_shift_metrics import account
@@ -148,3 +155,21 @@ def test_curtailment_by_local_hour_shares_are_hand_computed() -> None:
     assert table["10"] == pytest.approx(6.0)
     assert table["peak_share"] == pytest.approx(0.75)
     assert table["peak_hours_share"] == pytest.approx(0.75)
+
+
+@pytest.mark.parametrize(
+    "baseline", [[5.0, 0.0, 5.0], [5.0, 5.0, 0.0]], ids=["cut_late", "cut_early"]
+)
+@pytest.mark.parametrize("load_first", [False, True], ids=["chira_first", "load_first"])
+def test_lexicographic_orders_do_not_depend_on_tie_breaks(
+    baseline: list[float], load_first: bool
+) -> None:
+    index = pd.date_range("2025-05-05", periods=3, freq="1h", tz="UTC")
+    limits = DispatchLimits(pd.Series([10.0, 0.0, 0.0], index), pd.Series([0.0, 5.0, 5.0], index))
+    plant = StorageSpec(energy_mwh=5.0, pump_mw=5.0, turbine_mw=5.0, round_trip_efficiency=1.0)
+    fleet = FleetSchedule(pd.Series(baseline, index), pd.Series(10.0, index), 10.0, 0.0)
+    pair = lexicographic_order(limits, (plant, fleet), shift_first=load_first)
+    totals = pair_totals(pair, plant, zero)
+    assert totals["chira_displaced_gwh"] * 1000 == pytest.approx(5.0, abs=1e-3)
+    assert totals["desalination_displaced_gwh"] * 1000 == pytest.approx(5.0, abs=1e-3)
+    assert totals["combined_displaced_gwh"] * 1000 == pytest.approx(10.0, abs=1e-3)

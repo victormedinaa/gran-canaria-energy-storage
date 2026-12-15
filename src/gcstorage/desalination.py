@@ -26,11 +26,20 @@ from gcstorage.chira import (
 )
 from gcstorage.chira import valuations as chira_valuations
 from gcstorage.chira_metrics import MWH_PER_GWH, TOTAL_LABEL
-from gcstorage.combined import ORDERS, joint, pair_totals, shift_first, storage_first
+from gcstorage.combined import (
+    ORDERS,
+    Pair,
+    joint,
+    lexicographic_order,
+    pair_totals,
+    shift_first,
+    storage_first,
+)
 from gcstorage.config import ChiraConfig, DesalinationConfig, load_chira_config
 from gcstorage.fleet import (
     LOCAL_ZONE,
     BaselineProfile,
+    FleetSchedule,
     FleetSpec,
     SweptFleet,
     tariff_peak_hours,
@@ -45,8 +54,9 @@ from gcstorage.load_shift import (
 )
 from gcstorage.load_shift_metrics import FLOW_COLUMNS, shift_metrics
 from gcstorage.official import MONTH_LABEL
+from gcstorage.policies import StoragePolicy
 from gcstorage.provenance import write_run_metadata
-from gcstorage.storage import Dispatch, DispatchLimits, check_dispatch
+from gcstorage.storage import Dispatch, DispatchLimits, StorageSpec, check_dispatch
 
 logger = logging.getLogger(__name__)
 
@@ -74,11 +84,12 @@ class ShiftKey:
 
 @dataclass(frozen=True)
 class DesalinationInputs:
-    """Shared inputs: Chira's inputs, the headline limits per shape and the policies."""
+    """Shared inputs: Chira's inputs, the headline limits per shape and both policy sets."""
 
     chira: ChiraInputs
     limits: Mapping[str, DispatchLimits]
     policies: Mapping[str, ShiftPolicy]
+    storage_policies: Mapping[str, StoragePolicy]
 
 
 def build_shift_policies(forecaster: Forecaster) -> dict[str, ShiftPolicy]:
@@ -145,8 +156,14 @@ def load_desalination_inputs(chira: ChiraConfig) -> DesalinationInputs:
     """Read Chira's inputs and build the headline limits per shape once."""
     inputs = load_chira_inputs(chira)
     limits = {shape: headline_limits(frame, chira) for shape, frame in inputs.conditions.items()}
+    storage_policies: dict[str, StoragePolicy] = {
+        name: build_policy(name, chira.forecast) for name in chira.policies
+    }
     return DesalinationInputs(
-        inputs, limits, build_shift_policies(naive_forecaster(chira.forecast))
+        inputs,
+        limits,
+        build_shift_policies(naive_forecaster(chira.forecast)),
+        storage_policies,
     )
 
 
@@ -315,7 +332,7 @@ def combined_scenario(
     """
     plant = central_plant(chira)
     co2 = chira_valuations(inputs.chira)["pro_rata"]
-    storage_runs: dict[tuple[str, str], Dispatch] = {}
+    storage_runs: dict[tuple[int, str], Dispatch] = {}
     rows = []
     for fleet_name, baseline, shape in itertools.product(
         config.combined_fleets, config.baselines, chira.shapes
@@ -324,25 +341,41 @@ def combined_scenario(
         key = ShiftKey(fleet_name, baseline, shape, "", *central_fleet_values(config))
         fleet = SweptFleet(fleet_spec(key, config)).schedule(limits.index)
         for policy in config.policies:
-            storage_policy = build_policy(policy, chira.forecast)
-            dispatch = storage_runs.get((shape, policy))
-            if dispatch is None:
-                dispatch = storage_policy.dispatch(limits, plant)
-                check_dispatch(dispatch, limits, plant)
-                storage_runs[(shape, policy)] = dispatch
-            pairs = {
-                ORDERS[0]: storage_first(limits, dispatch, fleet, inputs.policies[policy]),
-                ORDERS[1]: shift_first(
-                    limits, (plant, fleet), (storage_policy, inputs.policies[policy])
-                ),
-            }
-            if policy == "perfect":
-                pairs[ORDERS[2]] = joint(limits, (plant, fleet))
+            pairs = _order_pairs(policy, limits, (plant, fleet), inputs, storage_runs)
             for order, pair in pairs.items():
                 logger.info("combined %s %s %s %s %s", fleet_name, baseline, shape, policy, order)
                 labels = {**asdict(key), "policy": policy, "order": order}
                 rows.append({**labels, **pair_totals(pair, plant, co2)})
     return pd.DataFrame(rows)
+
+
+def _order_pairs(
+    policy: str,
+    limits: DispatchLimits,
+    assets: tuple[StorageSpec, FleetSchedule],
+    inputs: DesalinationInputs,
+    storage_runs: dict[tuple[int, str], Dispatch],
+) -> dict[str, Pair]:
+    """Return the pairs of one policy family: lexicographic orders and joint for perfect
+    foresight, plain sequential orders otherwise. Plant runs are kept per limits."""
+    if policy == "perfect":
+        return {
+            ORDERS[0]: lexicographic_order(limits, assets, shift_first=False),
+            ORDERS[1]: lexicographic_order(limits, assets, shift_first=True),
+            ORDERS[2]: joint(limits, assets),
+        }
+    plant, fleet = assets
+    storage_policy = inputs.storage_policies[policy]
+    dispatch = storage_runs.get((id(limits), policy))
+    if dispatch is None:
+        dispatch = storage_policy.dispatch(limits, plant)
+        check_dispatch(dispatch, limits, plant)
+        storage_runs[(id(limits), policy)] = dispatch
+    shift_policy = inputs.policies[policy]
+    return {
+        ORDERS[0]: storage_first(limits, dispatch, fleet, shift_policy),
+        ORDERS[1]: shift_first(limits, assets, (storage_policy, shift_policy)),
+    }
 
 
 def central_fleet_values(config: DesalinationConfig) -> tuple[float, float, float]:

@@ -2,9 +2,15 @@
 
 ``chira_then_desalination`` runs the storage policy first and reschedules desalination on
 the curtailment and thermal room Chira leaves; ``desalination_then_chira`` does the
-reverse; ``joint`` solves one perfect-foresight linear programme over both assets, an
-upper bound for the pair at the given ratings. Each order uses one policy family for both
-assets: greedy with greedy, rolling with rolling, perfect with perfect.
+reverse; ``joint`` solves one perfect-foresight linear programme over both assets. Each
+order uses one policy family for both assets: greedy with greedy, rolling with rolling,
+perfect with perfect.
+
+Each asset's perfect-foresight programme has many optimal schedules, which differ in the
+hours they leave to the other asset. So the two perfect-foresight orders are solved
+lexicographically (:func:`lexicographic_order`): the first asset's optimum is held to
+within one part per million (``LEXICOGRAPHIC_TOLERANCE``, plus as many MWh) while the
+second asset is maximised. The result no longer depends on how the solver breaks ties.
 
 Counterfactual: Salto de Chira is not operating. The desalination part is a scenario
 study with swept fleet parameters.
@@ -25,15 +31,41 @@ from gcstorage.load_shift import (
     SHIFT_PENALTY,
     DayBlocks,
     LoadShift,
+    PerfectForesightShift,
     ShiftPolicy,
     check_shift,
     execute_shift,
 )
 from gcstorage.load_shift_metrics import account
-from gcstorage.policies import PUMP_PENALTY, SolverError, StoragePolicy, execute
+from gcstorage.policies import (
+    PUMP_PENALTY,
+    PerfectForesightPolicy,
+    SolverError,
+    StoragePolicy,
+    execute,
+)
 from gcstorage.storage import Dispatch, DispatchLimits, StorageSpec, check_dispatch
 
 ORDERS: Final = ("chira_then_desalination", "desalination_then_chira", "joint")
+LEXICOGRAPHIC_TOLERANCE: Final = 1e-6
+
+
+@dataclass(frozen=True)
+class JointObjective:
+    """Weights and floors of the programme over both assets.
+
+    Attributes
+    ----------
+    storage_weight, shift_weight
+        Weight of the plant's generation and of the load's cut in the objective.
+    storage_floor_mwh, shift_floor_mwh
+        Least total generation and least total cut the schedule must keep, MWh.
+    """
+
+    storage_weight: float = 1.0
+    shift_weight: float = 1.0
+    storage_floor_mwh: float = 0.0
+    shift_floor_mwh: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -98,10 +130,14 @@ def shift_first(
     return Pair(dispatch, residual, shift, limits, shift_ran_first=True)
 
 
-def joint(limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule]) -> Pair:
-    """Solve both assets in one perfect-foresight programme and execute it."""
+def joint(
+    limits: DispatchLimits,
+    assets: tuple[StorageSpec, FleetSchedule],
+    objective: JointObjective = JointObjective(),
+) -> Pair:
+    """Solve both assets in one perfect-foresight programme and execute it plant first."""
     plant, fleet = assets
-    pump, turbine, delta = joint_schedule(limits, plant, fleet)
+    pump, turbine, delta = joint_schedule(limits, plant, fleet, objective)
     dispatch = execute(pump, turbine, limits, plant)
     check_dispatch(dispatch, limits, plant)
     residual = after_storage(limits, dispatch)
@@ -114,15 +150,62 @@ def joint(limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule]) -> 
     return Pair(dispatch, limits, shift, residual, shift_ran_first=False)
 
 
+def lexicographic_order(
+    limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule], *, shift_first: bool
+) -> Pair:
+    """Run both assets under perfect foresight in one order, without solver tie-breaks.
+
+    Stage one solves the first asset alone. Stage two maximises the second asset's
+    displacement over both assets' schedules, with the first asset's displacement held at
+    least at its stage-one optimum times ``1 - LEXICOGRAPHIC_TOLERANCE``, less
+    ``LEXICOGRAPHIC_TOLERANCE`` MWh.
+    """
+    plant, fleet = assets
+    if shift_first:
+        alone = PerfectForesightShift().dispatch(limits, fleet)
+        best = float(account(alone, limits).reduced.sum())
+        objective = JointObjective(1.0, 0.0, 0.0, _kept(best))
+        return _shift_then_storage(limits, assets, objective)
+    best = float(PerfectForesightPolicy().dispatch(limits, plant).turbine_mw.sum())
+    return joint(limits, assets, JointObjective(0.0, 1.0, _kept(best), 0.0))
+
+
+def _kept(optimum_mwh: float) -> float:
+    return optimum_mwh * (1 - LEXICOGRAPHIC_TOLERANCE) - LEXICOGRAPHIC_TOLERANCE
+
+
+def _shift_then_storage(
+    limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule], objective: JointObjective
+) -> Pair:
+    plant, fleet = assets
+    pump, turbine, delta = joint_schedule(limits, plant, fleet, objective)
+
+    def intent(hour: int, _: float) -> float:
+        return float(delta[hour])
+
+    shift = execute_shift(intent, limits, fleet)
+    check_shift(shift, fleet)
+    residual = after_shift(limits, shift)
+    dispatch = execute(pump, turbine, residual, plant)
+    check_dispatch(dispatch, residual, plant)
+    return Pair(dispatch, residual, shift, limits, shift_ran_first=True)
+
+
 def joint_schedule(
-    limits: DispatchLimits, plant: StorageSpec, fleet: FleetSchedule
+    limits: DispatchLimits,
+    plant: StorageSpec,
+    fleet: FleetSchedule,
+    objective: JointObjective = JointObjective(),
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Maximise thermal energy displaced by the plant and the load together, with HiGHS.
+    """Maximise weighted thermal energy displaced by the plant and the load, with HiGHS.
 
     The variables and limits of :func:`gcstorage.policies.solve_schedule` (pump ``p``,
     generation ``g``, inventory ``s``) and of :func:`gcstorage.load_shift.plan_days`
     (raise ``r``, cut ``l``, tank deviation ``x``) share two rows per hour:
-    ``p + r <= curtailment`` and ``g + l <= room``.
+    ``p + r <= curtailment`` and ``g + l <= room``. Two more rows keep
+    ``sum(g) >= storage_floor_mwh`` and ``sum(l) >= shift_floor_mwh``. The load only
+    rises on curtailment and only falls on thermal room, so this is an upper bound only
+    over schedules of that kind.
 
     Returns
     -------
@@ -142,26 +225,31 @@ def joint_schedule(
     storage_rows, storage_bounds = _storage_block(curtailment, room, plant)
     shift_rows, shift_bounds = _shift_block(curtailment, room, fleet, DayBlocks.of(limits.index))
     equality = sparse.block_diag([storage_rows, shift_rows], format="csr")
+    row = sparse.csr_matrix((1, hours))
+    total = sparse.csr_matrix(-np.ones((1, hours)))
     shared = sparse.vstack(
         [
             sparse.hstack([eye, zero, zero, eye, zero, zero]),
             sparse.hstack([zero, eye, zero, zero, eye, zero]),
+            sparse.hstack([row, total, row, row, row, row]),
+            sparse.hstack([row, row, row, row, total, row]),
         ]
     )
     cost = np.concatenate(
         [
             np.full(hours, PUMP_PENALTY),
-            -np.ones(hours),
+            np.full(hours, -objective.storage_weight),
             np.zeros(hours),
             np.full(hours, SHIFT_PENALTY),
-            np.full(hours, SHIFT_PENALTY - 1.0),
+            np.full(hours, SHIFT_PENALTY - objective.shift_weight),
             np.zeros(hours),
         ]
     )
+    floors = [-objective.storage_floor_mwh, -objective.shift_floor_mwh]
     result = linprog(  # type: ignore[call-overload]
         cost,
-        A_ub=shared,
-        b_ub=np.concatenate([curtailment, room]),
+        A_ub=shared.tocsr(),
+        b_ub=np.concatenate([curtailment, room, floors]),
         A_eq=equality,
         b_eq=np.zeros(2 * hours),
         bounds=np.vstack([storage_bounds, shift_bounds]),
