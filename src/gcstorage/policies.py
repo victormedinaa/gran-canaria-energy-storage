@@ -4,7 +4,9 @@
   displaceable thermal output, hour by hour, without looking ahead.
 - :class:`RollingPolicy` plans each UTC day at 00:00 with a linear programme over the next
   ``horizon_hours`` using only a forecast built from earlier hours, then executes the first
-  24 hours against the realised limits.
+  24 hours against the realised limits. Generation follows the plan. Pumping takes all
+  realised curtailment the plant has room for, because curtailed energy is free and a
+  forecast that misplaces it by a few hours would otherwise waste it.
 - :class:`PerfectForesightPolicy` solves one linear programme over the whole window with
   realised data: the upper bound.
 
@@ -101,7 +103,7 @@ class RollingPolicy:
             )
             today = np.flatnonzero((index >= day) & (index < day + DAY))
             done = run_hours(
-                (plan[0][: len(today)], plan[1][: len(today)]),
+                (np.full(len(today), np.inf), plan[1][: len(today)]),
                 (absorbable[today], displaceable[today]),
                 storage,
                 level,
