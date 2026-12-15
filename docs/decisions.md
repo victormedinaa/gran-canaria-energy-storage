@@ -112,7 +112,7 @@ the Canary aggregate. No 2024 or 2025 island values found.
 Choice: `observed_peak`, a centred 90-day rolling 99.5 % quantile of observed output.
 `tabulated` is implemented for when a complete table exists.
 
-Accepted by the author on 2026-12-15.
+Accepted by the author on 2026-12-15. Superseded for the e·sios configs by section 19.
 
 Consequence: within a year the capacity scale cancels between fit and potential, so the
 choice only matters for growth within the year. If curtailment caps output for a whole
@@ -352,3 +352,71 @@ between actual output and the producible signal during reduction periods the ope
 communicates, broken down by the reduction types of PO SENP 3.7. I have not read that
 procedure. I read Balance as renewable energy in excess of what the system could absorb
 and RTT as network or security restrictions; the README states this as my reading.
+
+## 19. Official installed capacity for the headline period
+
+Context: the rolling-peak capacity understates installed capacity when curtailment caps
+the observed peaks, which shrinks the headroom that caps the calibration (section 17).
+
+Sources checked: e·sios 1485 (wind) and 1486 (PV) installed capacity stop at "Islas
+Canarias" (geo 19), monthly; REE's REData API has no island capacity widget; REE's 2025
+Canary leaflet shows island capacity only as an unlabelled bar chart. The Anuario
+Energético de Canarias 2024 (Gobierno de Canarias, PDF retrieved 2026-12-15, SHA-256
+54a69102...d0f8) gives Gran Canaria at 31 December 2024:
+
+- wind 295.2 MW (Tabla 143, PDF page 212; unchanged from 2023);
+- PV nominal (inverter) power 191.9 MW grid-connected, of which 119.7 MW export all
+  their output, 45.0 MW are self-consumption with surplus and 27.2 MW without (Tabla 154,
+  PDF page 236).
+
+Choice: wind 295.2 MW and PV 119.7 MW, the plants that export all their output. REE's
+feed sees grid injection, and its PV peaks at 119.4 MW in July 2025, matching that
+figure rather than 191.9 MW. No official island value exists for 2025 or 2026, so the
+2024 values are carried forward (assumed) and raised to the running maximum of observed
+output (`ObservedFloorCapacity`). That floor binds for PV from December 2025 (142.6 MW)
+and reaches 179.1 MW in May 2026: plants were added after the table's date. Wind never
+exceeds 258 MW, so the table value holds.
+
+Consequence (`results/official_headline/calibration_factors.csv`): headline residual
+0.6 GWh, all in May 2026 (604 MWh of 11,474, 5.3 %). With rolling-peak capacity it was
+5.9 GWh: April 2026 1,649 MWh (20.5 %) and May 4,207 MWh (36.7 %), plus January 2025
+537 MWh. April's residual disappears; May's falls from 36.7 % to 5.3 %. 2025 now fits
+entirely. Hours at the cap fall from 491 to 78 in 2025.
+
+## 20. No official sub-monthly curtailment for Gran Canaria
+
+Searched the e·sios catalogue (2,079 indicators) for non-integrated renewable energy,
+curtailment, reductions and the non-peninsular systems, and inspected candidates with
+`gcstorage indicator-info`:
+
+| Id | Name | Step and coverage for Gran Canaria |
+|---|---|---|
+| 2200, 2201, 2202 | Energía Renovable No Integrable ... RTT / Balance / Total SNP | monthly |
+| 2276 | same as 2202 | monthly |
+| 10488, 10489, 10490 | Porcentaje de energía renovable no integrable por RRTT SNP / Balance SNP / Total | labelled "Mes"; daily time stamps but one non-zero value per month |
+| 10458 to 10462 | Porcentaje de ERNI por restricciones técnicas (RTT, RTD, PDBF) | peninsular |
+
+The non-zero values of 10490 for Gran Canaria (57 % to 98 %) do not equal 2202 over
+potential output (about 19 %); I have not found their definition. No hourly or daily
+curtailment exists, so the hourly shape stays an estimate (section 21).
+
+Other Gran Canaria indicators found on the way, used in M4a: 10356 "CO2 Asociado
+Generación T.Real SNP" (5-minute) and 1742 "Demanda prevista territorios no
+peninsulares" (5-minute). REE's D+1 wind and PV forecasts (1777, 1779) cover only the
+peninsula.
+
+## 21. Interchangeable hourly shapes
+
+Context: monthly totals pin the energy, not the hours.
+
+Choice: three `HourlyShape` implementations calibrated with the same totals and caps,
+each yielding a `CurtailmentSource` that passes the contract test: `central` (the
+estimate, high bound where the guard trips), `high` (high bound), `neutral` (equal weight
+on hours with thermal within 40 MW of its floor and wind plus PV at least the month's
+median; hours near the floor if none). `calibration_shape` in the config picks the
+default input; `central` is the default.
+
+Consequence (`results/official_headline/shape_summary.csv`): placed 359.7, 360.3 and
+325.0 GWh; the neutral shape leaves 35.4 GWh unplaced in September and October 2025,
+where thermal output stayed well above its seasonal floor (section 15). Downstream
+results are run under all three.

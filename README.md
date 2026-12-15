@@ -48,32 +48,45 @@ REE's 2025 Canary leaflet, and every technology's share of generation is within 
 percentage points of REE's. Source: `results/reconcile/units_2023.csv` and
 `units_2025.csv`.
 
-**Official 2025 curtailment is 214.9 GWh, 19.2 % of potential wind and PV, and my
-weather-driven estimate finds only a quarter of it.** REE's e·sios indicator 2202 gives
-monthly curtailment for Gran Canaria; it matches the 215 GWh and 19.2 % reported in the
-press. The estimate runs on every hour of 2025 read from e·sios:
+**Official curtailment is 214.9 GWh in 2025 (19.2 % of potential wind and PV) and
+145.4 GWh from January to October 2026; my weather-driven estimate finds about a third
+of it.** REE's e·sios indicator 2202 gives monthly curtailment for Gran Canaria; the 2025
+total matches the 215 GWh and 19.2 % reported in the press. The estimate runs on every
+hour of the headline period read from e·sios, with official installed capacity:
 
-| 2025, wind + PV | GWh | Share of potential | Ratio to official |
-|---|---:|---:|---:|
-| Official, e·sios 2202 | 214.9 | 19.2 % | 1.00 |
-| Raw estimate, central | 56.7 | 5.9 % | 0.26 |
-| Raw estimate, range | 5.8 to 188.0 | 0.6 % to 17.2 % | 0.03 to 0.87 |
-| Calibrated under capacity caps | 214.4 | 19.2 % | 0.998 |
-| Official energy no hour had room for | 0.5 | | 0.002 |
+| Wind + PV | 2025, GWh | Ratio to official | Jan to Oct 2026, GWh | Ratio to official |
+|---|---:|---:|---:|---:|
+| Official, e·sios 2202 | 214.9 | 1.00 | 145.4 | 1.00 |
+| Raw estimate, central | 59.8 | 0.28 | 51.6 | 0.35 |
+| Raw estimate, range | 5.4 to 187.3 | 0.02 to 0.87 | 7.4 to 167.9 | 0.05 to 1.15 |
+| Calibrated under capacity caps, central shape | 214.9 | 1.00 | 144.8 | 0.996 |
+| Official energy no hour had room for | 0.0 | 0.00 | 0.6 | 0.004 |
 
-The official total lies above the estimated range for the year and in 9 of 12 months.
-The calibrated series keeps the estimate's hourly shape and rescales each month to the
-official total, with one constraint: no hour may exceed the estimated wind plus PV
-capacity minus observed output. An hour that would is held at that cap, and its excess
-moves to the month's other hours in proportion to the shape. In 2025, 491 of 8,733
-hours sit at the cap. In January the central shape is non-zero on only 54 hours and all
-of them reach the cap, so 0.5 of the month's 11.3 GWh fits nowhere; I report it as a
-residual instead of inventing hours for it. With a monthly thermal floor the shape is
-wider and every 2025 month fits, with 535 hours capped
-(`results/official_2025_month_floor/`). The calibrated series is the default hourly
-curtailment input downstream, with the raw estimate written beside it. Source:
-`results/official_2025/annual_comparison.csv`, `monthly_comparison.csv` and
-`calibration_factors.csv`.
+The official total lies above the estimated range in 8 of the 12 months of 2025. The
+calibrated series keeps an hourly shape and rescales each month to the official total,
+with one constraint: no hour may exceed installed wind plus PV capacity minus observed
+output. Capacity is the official Gran Canaria figure at the end of 2024 (295.2 MW wind,
+119.7 MW PV), carried forward and raised to the highest output observed so far; the
+carry-forward is my assumption, because no island figure is published for 2025 or 2026.
+An hour that would exceed its cap is held there and its excess moves to the month's
+other hours in proportion to the shape. Over the headline period 200 hours sit at the
+cap; only May 2026 has energy that fits nowhere (0.6 of 11.5 GWh), which I report as a
+residual instead of inventing hours for it. Source: `results/official_headline/`
+(`annual_comparison.csv`, `calibration_factors.csv`) and `results/official_2025/`.
+
+Monthly totals cannot say which hours carried the energy, so I calibrate three
+interchangeable hourly shapes to the same totals and caps
+(`results/official_headline/shape_summary.csv`):
+
+| Shape | Placed, GWh | Not placed, GWh | Hours with curtailment | Hours capped |
+|---|---:|---:|---:|---:|
+| Central estimate (high bound in months it cannot carry) | 359.7 | 0.6 | 3,593 | 200 |
+| High bound | 360.3 | 0.0 | 7,009 | 8 |
+| Neutral: high-renewable hours with thermal at its floor | 325.0 | 35.4 | 3,083 | 103 |
+
+The neutral shape uses no weather model. It cannot place 22.6 GWh in September and
+12.7 GWh in October 2025, because in those months thermal output almost never sat near
+its seasonal floor (see What did not work). The central shape is the default input.
 
 ![Official vs estimate](docs/figures/official_vs_estimate_2025.png)
 
@@ -102,7 +115,7 @@ stamps run one hour early: PV peaked at 11.9 h UTC against solar noon near 13 h
 | Counterfactual: Salto de Chira is not operating | 2019 to 2024 (context) | 2025 | Jan to Oct 2026 |
 |---|---:|---:|---:|
 | Official curtailment (GWh) | not published | 214.9 | 145.4 |
-| Calibrated hourly curtailment (GWh) | none, raw estimate only (lower bound) | 214.4 | pending |
+| Calibrated hourly curtailment (GWh) | none, raw estimate only (lower bound) | 214.9 | 144.8 |
 | Thermal displaced, CO2 avoided, by policy | not in scope | pending | pending |
 
 ## Quickstart
@@ -164,9 +177,8 @@ uv run gcstorage download --config configs/context_2019_2024.yaml
 uv run gcstorage curtailment --config configs/context_2019_2024.yaml
 ```
 
-The committed 2025 results were computed from e·sios months cached before the fetch
-window started two hours early; each month lacks its first local hour (8,733 of 8,760
-hours). The cache key has since changed, so the download above fetches them again.
+e·sios months cached before the fetch window started two hours early lack their first
+local hour; the cache key changed with the fix, so the download fetches them again.
 
 `gcstorage last-day --good 2025-12-05 --bad 2025-12-15` confirms that the REE service's
 last valid day is 2025-12-10; from 2025-12-11 it answers `curva GCANARIA5M no valida`.
@@ -201,20 +213,24 @@ flowchart LR
   These values are my assumptions.
 - **Potential output.** On unconstrained hours of each year I fit a binned,
   non-decreasing capacity factor against ERA5 100 m wind speed and a PV capacity factor
-  per kW/m2 of radiation, at the 25 %, 50 % and 75 % quantiles. Capacity is a 90-day
-  rolling 99.5 % quantile of observed output, because no island-level capacity table
-  covers every year (see `docs/decisions.md`).
+  per kW/m2 of radiation, at the 25 %, 50 % and 75 % quantiles. Capacity is the official
+  Gran Canaria wind and PV capacity at the end of 2024 from the Anuario Energético de
+  Canarias 2024, carried forward (assumed) and never below the highest output observed
+  so far. The context configs keep a 90-day rolling 99.5 % quantile of observed output,
+  because the Anuario's PV split is not available for every earlier year.
 - **Curtailment** is potential minus observed per technology, floored at zero, on the
   remaining hours, and zero by construction on unconstrained hours. The range is the
   hourly envelope over the nine variants.
-- **Calibration.** Each Canary-local month of the central series is multiplied by one
+- **Calibration.** Each Canary-local month of an hourly shape is multiplied by one
   factor so its total equals e·sios indicator 2202. Each hour is capped at its headroom,
-  the rolling-peak wind plus PV capacity minus observed wind plus PV output. Hours over
-  the cap are held at it and the rest of the month's total is spread again over the
-  other hours by the same shape, repeated until no hour is over (water filling). Energy
-  that fits under no cap is reported per month as a residual. Where the central shape
-  would need a factor above 10, the high bound gives the shape instead (September and
-  October 2025).
+  wind plus PV capacity minus observed wind plus PV output. Hours over the cap are held
+  at it and the rest of the month's total is spread again over the other hours by the
+  same shape, repeated until no hour is over (water filling). Energy that fits under no
+  cap is reported per month as a residual. Three shapes are interchangeable: the central
+  estimate, which switches to the high bound where it would need a factor above 10
+  (September and October 2025); the high bound; and a neutral shape with equal weight on
+  hours whose thermal output is within 40 MW of its floor and whose wind plus PV output
+  is at least the month's median.
 - **Replaceable.** Downstream code reads curtailment through a `CurtailmentSource`
   interface; an official hourly series loads through `RecordedCurtailment` without
   other changes. `HourlyConditions` pairs the band with demand, thermal output and the
@@ -238,41 +254,37 @@ service to simulate pumped storage on El Hierro, with rule-based dispatch.
 - REE's demand excludes behind-the-meter PV, so shares refer to demand seen by REE.
 - ERA5 is a 0.25° grid over a mountainous island. I average two cells covering the
   east and south-east coast where most wind farms stand, with equal weights. Hold-out
-  hourly nRMSE for 2025 is 0.17 for wind and 0.14 for PV
+  hourly nRMSE for 2025 is 0.13 for wind and 0.13 for PV
   (`results/curtailment_2025_esios/fit_diagnostics.csv`).
-- On held-out unconstrained hours the model would report 15.3 MW of spurious
+- On held-out unconstrained hours the model would report 15.0 MW of spurious
   curtailment on average: model noise that the zero floor turns into a positive bias on
   constrained hours.
-- The calibrated series is pinned to official energy per month, not per hour. Before
-  the cap, observed output plus calibrated curtailment exceeded the rolling-peak
-  capacity in up to 8.8 % of a month's hours (17.8 GWh in 2025; `calibration_plausibility.csv`
-  at commit 1f3963c). The cap removes that
-  excess but cannot say which hours really carried it, and it depends on a capacity
-  that is itself estimated.
+- The calibrated series is pinned to official energy per month, not per hour. The cap
+  keeps every hour physically possible but cannot say which hours really carried the
+  energy; the three shapes bracket that choice. The cap also rests on capacity values
+  carried forward from 2024.
 - The guard factor of 10 is my assumption. It changes how much of 2025 fits
   (`results/official_2025/guard_sensitivity.csv`):
 
   | Guard | Months on the high shape | Calibrated GWh | Not placed GWh | Hours capped | Hours with curtailment |
   |---|---:|---:|---:|---:|---:|
-  | 5 | 4 | 214.9 | 0.0 | 405 | 2,472 |
-  | 10 (used) | 2 | 214.4 | 0.5 | 491 | 2,239 |
-  | 20 | 2 | 214.4 | 0.5 | 491 | 2,239 |
-  | none | 0 | 178.1 | 36.8 | 428 | 1,851 |
+  | 5 | 3 | 214.9 | 0.0 | 47 | 2,439 |
+  | 10 (used) | 2 | 214.9 | 0.0 | 78 | 2,221 |
+  | 20 | 2 | 214.9 | 0.0 | 78 | 2,221 |
+  | none | 0 | 179.3 | 35.6 | 77 | 1,846 |
 
-  Without a guard, September and October keep a near-zero central shape and 36.8 GWh
-  fits nowhere. At 5, January and February also switch to the high shape and every
-  month fits. Between 10 and 20 nothing changes.
+  Without a guard, September and October keep a near-zero central shape and 35.6 GWh
+  fits nowhere. Between 10 and 20 nothing changes.
 - Official monthly curtailment starts in January 2025. For 2019 to 2024 only the raw
   estimate exists; it recovers about a quarter of the official 2025 total, so I report
   those years as lower bounds and do not extrapolate the calibration to them.
-- The committed 2025 results lack the first local hour of each month (see Reproducing);
-  8,733 of 8,760 hours remain.
+- 8,745 of the 8,760 hours of 2025 have at least 80 % of their 5-minute samples.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
 
 ## What did not work
 
-The thermal-margin criterion recovers 26 % of official 2025 curtailment (central), and
+The thermal-margin criterion recovers 28 % of official 2025 curtailment (central), and
 87 % at its high bound. I expected a rule keeping synchronous units online to explain
 this, by holding thermal output above the floor while wind is curtailed. The official
 monthly data partly support that and partly do not
@@ -280,15 +292,20 @@ monthly data partly support that and partly do not
 
 - In September and October, official curtailment was 23.8 and 14.0 GWh. On the hours my
   criterion marks as possibly curtailed, capacity minus observed output adds up to only
-  0.7 and 1.0 GWh. Most of that curtailment therefore fell on hours the criterion called
+  1.2 GWh in each month. Most of that curtailment therefore fell on hours the criterion called
   free. In those months thermal output sat 67 to 69 MW above a seasonal floor that
   November's low output had set.
 - A monthly floor fixes those two months but lifts the annual central estimate only from
-  57 to 67 GWh.
+  60 to 67 GWh.
 - Only 0.3 % of official curtailment is booked as technical restrictions; the rest is
   "balance".
+- A neutral hourly shape that puts official curtailment on high-renewable hours with
+  thermal output near its seasonal floor cannot place 22.6 of 23.8 GWh in September and
+  12.7 of 14.0 GWh in October 2025 (`results/official_headline/shape_summary.csv`): the
+  same months, for the same reason.
 - Across the 12 months, rank correlations between official curtailment and my
-  constraint diagnostics are 0.18 or lower. That is far from significant with 12 points.
+  constraint diagnostics (fraction of hours marked constrained, high-wind hours in the
+  calibration set, thermal headroom over either floor) are 0.21 or lower. That is far from significant with 12 points.
 
 Monthly totals cannot say which hours were curtailed or why thermal output was held up.
 The hypothesis stays open. The capped calibrated series replaces the raw estimate until
