@@ -337,24 +337,25 @@ of every range in the table above.
 **The tariff calendar keeps desalination away from weekday midday curtailment, but a
 large part of midday curtailment falls at weekends.** The Canary network-tariff calendar
 (BOE-A-2020-1066 art. 7) makes 10:00 to 15:00 and 18:00 to 22:00 on weekdays the dearest
-hours, and the one plant profile on record, the Sureste plant's, falls during the day
-and tracks the price of energy (Montesdeoca-Martínez and Velázquez-Medina 2023, sections
-2.6 and 3.2). The same paper also describes the plant as running "under practically
-constant operating conditions throughout the day" (section 1), so this one profile is
-weak evidence of how the plants shift load. From those two sources I inferred that the
-tariff moves load away from the midday solar surplus. On weekdays it does, but Saturdays
-and Sundays, two days in seven and the cheapest period all day, hold 40 % to 55 % of
-that surplus (`results/desalination/curtailment_by_local_hour.csv`): 10:00 to 15:00
-local time holds 28.5 %, 31.0 % and 35.6 % of curtailed energy under the central, high
-and neutral shapes, and weekdays 12.9 %, 18.5 % and 18.4 %. All weekday peak periods
-together are 26.8 % of the hours and hold 13.4 %, 19.7 % and 21.9 %. Night matters more
-under two of the shapes: 00:00 to 08:00 holds 48.7 % and 43.4 % of curtailed energy
-under the central and high shapes and 20.9 % under the neutral one. A tariff-shaped
-baseline, with weekday peak hours set at half the load of the others, displaces less
-than a flat one under perfect foresight: 11.8 GWh (7.9 to 23.3) for the island and
-2.29 GWh for the council plants. At 10 % spare capacity the power limit caps the other
-weekday hours, so peak hours run at 0.73 of them in effect and the fleet has no spare
-power left in weekday off-peak hours, which include the night.
+hours, and the one plant profile on record, for the 33,000 m3/day public plant in the
+south-east, falls during the day and tracks the price of contracted energy
+(Montesdeoca-Martínez and Velázquez-Medina 2023, sections 2.6 and 3.2,
+[doi:10.3390/jmse11020353](https://doi.org/10.3390/jmse11020353)). The same paper also
+says the plant runs at nearly constant conditions over the day (section 1), so this one
+profile is weak evidence of how the plants shift load. From those two sources I inferred
+that the tariff moves load away from the midday solar surplus. On weekdays it does, but
+Saturdays and Sundays, two days in seven and the cheapest period all day, hold 40 % to
+55 % of that surplus (`results/desalination/curtailment_by_local_hour.csv`): 10:00 to
+15:00 local time holds 28.5 %, 31.0 % and 35.6 % of curtailed energy under the central,
+high and neutral shapes, and weekdays 12.9 %, 18.5 % and 18.4 %. All weekday peak
+periods together are 26.8 % of the hours and hold 13.4 %, 19.7 % and 21.9 %. Night
+matters more under two of the shapes: 00:00 to 08:00 holds 48.7 % and 43.4 % of
+curtailed energy under the central and high shapes and 20.9 % under the neutral one. A
+tariff-shaped baseline, with weekday peak hours set at half the load of the others,
+displaces less than a flat one under perfect foresight: 11.8 GWh (7.9 to 23.3) for the
+island and 2.29 GWh for the council plants. At 10 % spare capacity the power limit caps
+the other weekday hours, so peak hours run at 0.73 of them in effect and the fleet has
+no spare power left in weekday off-peak hours, which include the night.
 
 ## The lever the Cabildo controls versus storage it does not
 
