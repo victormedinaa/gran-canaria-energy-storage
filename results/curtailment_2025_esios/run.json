@@ -1,6 +1,6 @@
 {
-  "written_utc": "2026-12-15T16:56:21+00:00",
-  "git_sha": "275e3816993a1500d04c157f6a18475e6a8ebf8c",
+  "written_utc": "2026-12-15T17:01:32+00:00",
+  "git_sha": "71fd3b0ec3b5998996ad92a709b8a3c94d7bb390",
   "python": "3.12.3",
   "packages": {
     "gcstorage": "0.1.0",
@@ -94,6 +94,7 @@
       "share_of_potential": 0.192,
       "citation": "Cabildo de Gran Canaria report on 2025 curtailment, not public; figures as reported by Canarias7 (2026-09-28) and Energias Renovables (2026-09-18)"
     },
-    "curtailment_input": "official_calibrated"
+    "curtailment_input": "official_calibrated",
+    "calibration_shape": "central"
   }
 }
