@@ -1,6 +1,6 @@
 {
-  "written_utc": "2026-12-15T18:08:41+00:00",
-  "git_sha": "f0fd4c4a98cdf0e5d291d49d4d9ad1f88d4e002e",
+  "written_utc": "2026-12-15T21:07:15+00:00",
+  "git_sha": "9b6183e9cf64c3fc3193194e5d0d333141083785",
   "python": "3.12.3",
   "packages": {
     "gcstorage": "0.1.0",
@@ -9,9 +9,10 @@
     "pyarrow": "26.0.1",
     "pydantic": "2.14.4",
     "httpx": "0.29.0",
-    "matplotlib": "3.11.2"
+    "matplotlib": "3.11.2",
+    "scipy": "1.18.1"
   },
-  "randomness": "none; hold-out split by alternate days",
+  "randomness": "none; deterministic rules and linear programmes, no sampling",
   "config": {
     "name": "chira_headline",
     "output_dir": "results/chira",
