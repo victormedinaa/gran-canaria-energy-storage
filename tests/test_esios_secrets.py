@@ -3,6 +3,7 @@ import logging
 from datetime import date
 
 import httpx
+import pandas as pd
 import pytest
 
 from gcstorage import columns as col
@@ -80,15 +81,16 @@ def test_parse_keeps_only_requested_geo_and_rejects_text_values() -> None:
     assert series.tolist() == [10.0]
 
 
-def test_observations_from_cached_months_select_local_day(tmp_path) -> None:
+def test_observations_correct_the_clock_and_select_local_day(tmp_path) -> None:
     cache = RawCache(tmp_path)
-    times = [
-        ("2025-06-14T22:55:00Z", 1.0),
-        ("2025-06-14T23:00:00Z", 2.0),
-        ("2025-06-15T22:55:00Z", 3.0),
+    stamps = [
+        ("2025-06-14T21:55:00Z", 1.0),
+        ("2025-06-14T22:00:00Z", 2.0),
+        ("2025-06-15T21:55:00Z", 3.0),
     ]
     for indicator in INDICATORS.values():
-        cache.write(EsiosSource.cache_key(indicator, date(2025, 6, 1)), indicator_body(times))
+        cache.write(EsiosSource.cache_key(indicator, date(2025, 6, 1)), indicator_body(stamps))
     frame = EsiosSource(cache).observations(date(2025, 6, 15))
     assert frame[col.WIND].tolist() == [2.0, 3.0]
+    assert frame.index[0] == pd.Timestamp("2025-06-14T23:00:00Z")
     assert list(frame.columns) == list(col.POWER_COLUMNS)

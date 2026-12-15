@@ -34,6 +34,8 @@ INDICATORS: Final[Mapping[str, int]] = {
     col.HYDRO: 1749,
 }
 _CANARY: Final = ZoneInfo(col.LOCAL_TZ)
+CANARY_CLOCK_CORRECTION: Final = pd.Timedelta(hours=1)
+FETCH_LEAD: Final = timedelta(hours=2)
 
 
 def esios_headers(token: SecretToken) -> dict[str, str]:
@@ -72,6 +74,18 @@ def parse_indicator_body(body: str, geo_id: int) -> pd.Series:
     return series
 
 
+def corrected_clock(series: pd.Series) -> pd.Series:
+    """Move e·sios Canary 5-minute values to their true UTC time.
+
+    For the Canary real-time indicators, ``datetime_utc`` is one hour early in every
+    season: PV output then peaks near 11:55 UTC instead of solar noon near 13:00 UTC, and
+    the series matches the public endpoint exactly once moved one hour later
+    (``docs/decisions.md``, section 11). The stamps behave as Canary wall time with a
+    Peninsular offset, which is always one hour ahead.
+    """
+    return series.set_axis(pd.DatetimeIndex(series.index) + CANARY_CLOCK_CORRECTION)
+
+
 def _month_start(day: date) -> date:
     return day.replace(day=1)
 
@@ -107,7 +121,7 @@ class EsiosSource:
         if self._http is None or self._token is None:
             raise MissingCacheError("this source was built without an HTTP client and token")
         month = _month_start(day)
-        start = datetime.combine(month, time(), _CANARY)
+        start = datetime.combine(month, time(), _CANARY) - FETCH_LEAD
         end = datetime.combine(_next_month(month), time(), _CANARY) + timedelta(hours=2)
         for indicator in INDICATORS.values():
             key = self.cache_key(indicator, month)
@@ -146,8 +160,10 @@ class EsiosSource:
     def _month_frame(self, month: date) -> pd.DataFrame:
         if month not in self._parsed_months:
             series = {
-                name: parse_indicator_body(
-                    self._cache.read(self.cache_key(indicator, month)), GRAN_CANARIA_GEO_ID
+                name: corrected_clock(
+                    parse_indicator_body(
+                        self._cache.read(self.cache_key(indicator, month)), GRAN_CANARIA_GEO_ID
+                    )
                 )
                 for name, indicator in INDICATORS.items()
             }
