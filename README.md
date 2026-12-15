@@ -279,6 +279,8 @@ uv run gcstorage curtailment --config configs/context_2019_2024.yaml
 # 90 dispatch runs, about 4.5 min on a laptop CPU
 uv run gcstorage download --only emission-factors
 uv run gcstorage chira
+# Rolling plan on oracle and split forecasts at the central point, about 20 s
+uv run gcstorage chira-forecasts
 ```
 
 e·sios months cached before the fetch window started two hours early lack their first
