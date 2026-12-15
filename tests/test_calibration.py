@@ -213,3 +213,10 @@ def test_press_row_only_in_its_year() -> None:
     annual = annual_comparison(monthly_comparison(raw, calibration, observed, official), press)
     assert sorted(set(annual["year"])) == [2025, 2026]
     assert annual.loc[annual["series"] == "press figure", "year"].tolist() == [2025]
+
+
+def test_level_is_undefined_when_every_hour_is_capped() -> None:
+    fill = fill_under_caps(np.array([1.0, 2.0, 0.0]), np.array([1.0, 1.0, 5.0]), 10.0)
+    assert np.isnan(fill.level)
+    assert fill.residual == pytest.approx(8.0)
+    assert fill.hours_capped == 2

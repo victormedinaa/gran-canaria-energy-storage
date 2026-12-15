@@ -67,7 +67,8 @@ class CappedFill:
     values
         Energy per hour, shape ``(hours,)``.
     level
-        Multiplier applied to the shape on hours below their cap.
+        Multiplier applied to the shape on hours below their cap; NaN when every
+        positive-shape hour is at its cap.
     residual
         Part of the total that no hour could take.
     hours_capped
@@ -104,7 +105,7 @@ def fill_under_caps(shape: np.ndarray, caps: np.ndarray, total: float) -> Capped
     while True:
         active = (shape > 0) & ~capped
         weight = float(shape[active].sum())
-        level = (total - float(caps[capped].sum())) / weight if weight > 0 else 0.0
+        level = (total - float(caps[capped].sum())) / weight if weight > 0 else np.nan
         values = np.where(capped, caps, np.where(active, shape * level, 0.0))
         over = active & (values > caps + ROUNDING_MWH)
         if not over.any():
