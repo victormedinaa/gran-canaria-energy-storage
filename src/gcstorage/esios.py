@@ -109,8 +109,13 @@ class EsiosSource:
 
     @staticmethod
     def cache_key(indicator: int, month: date) -> str:
-        """Return the cache key of one indicator-month response."""
-        return f"esios/{indicator}/{month:%Y-%m}.json"
+        """Return the cache key of one indicator-month response.
+
+        The ``lead2h`` segment names the request window, which starts ``FETCH_LEAD`` before
+        the local month. Responses cached under the earlier window lack each month's first
+        local hour once the clock is corrected, so they are not reused.
+        """
+        return f"esios/lead2h/{indicator}/{month:%Y-%m}.json"
 
     def is_cached(self, day: date) -> bool:
         """Return whether every indicator-month covering ``day`` is cached."""
