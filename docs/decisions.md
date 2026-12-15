@@ -458,8 +458,18 @@ curtailment left 119.8 GWh pumped against 273.0 GWh for this rule.
 
 Consequence (`results/chira/runs.csv`): greedy and perfect foresight displace the same
 energy, because nothing can be gained by holding water when displaceable thermal is
-almost always available. The rolling plan loses about 6 % by generating less than it
-could on days the forecast underrates curtailment.
+almost always available.
+
+The rolling plan delivers 204.7 GWh against 218.2 GWh for greedy at the central point, and
+the cause is the forecast of room to generate (`gcstorage chira-forecasts`,
+`results/chira/forecast_diagnostic.csv`). The same plan on the realised limits (an
+oracle forecast) delivers 218.2 GWh, equal to greedy, so neither the objective nor the
+accounting loses energy. Taking only the displaceable limit from the oracle gives 215.5
+GWh, 80 % of the gap; taking only the absorbable limit gives 206.6 GWh. Generation is
+executed as planned and clipped to the realised room, never raised above the plan, so
+when the naive forecast underrates displaceable thermal output the plant generates less,
+the reservoir stays fuller and 72.3 GWh of curtailment spills with it full, against
+54.4 GWh for greedy.
 
 ## 24. CO2 factors
 

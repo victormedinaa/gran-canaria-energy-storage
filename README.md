@@ -177,7 +177,10 @@ grid points where both run (`results/chira/runs.csv`). Foresight only moves
 generation to hours with a dirtier mix, which is worth 0.3 kt pro rata. Holding water
 gains nothing because thermal output above its floor almost always leaves room to
 generate (`docs/decisions.md` section 22). The rolling
-plan reaches 89 % to 96 % of perfect foresight. CO2 factors are Canary-wide per
+plan reaches 89 % to 96 % of perfect foresight. Its shortfall comes from under-forecast
+room to generate: on realised limits the same plan delivers 218.2 GWh, and with only the
+displaceable limit realised 215.5 GWh (`gcstorage chira-forecasts`,
+`results/chira/forecast_diagnostic.csv`; `docs/decisions.md` section 23). CO2 factors are Canary-wide per
 technology and year from REData, applied to Gran Canaria's hourly thermal mix; the two
 rows bracket which units the turbine replaces.
 
