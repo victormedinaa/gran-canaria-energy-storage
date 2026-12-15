@@ -67,6 +67,8 @@ COMBINED_FILE: Final = "combined.csv"
 SPARE_SWEEP_FILE: Final = "spare_sweep.csv"
 COMBINED_METADATA: Final = "combined_run.json"
 SWEEP_METRICS: Final = ("absorbed_gwh", "displaced_gwh", "spilled_above_spare_gwh")
+SUMMARY_GROUP: Final = ("fleet", "baseline", "policy")
+BANDS: Final = ("shape", "start", "grid")
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,7 @@ class ShiftKey:
     specific_energy_kwh_m3: float
     spare_fraction: float
     tank_hours: float
+    tank_start_fraction: float
 
 
 @dataclass(frozen=True)
@@ -111,12 +114,13 @@ def fleet_spec(key: ShiftKey, config: DesalinationConfig) -> FleetSpec:
         tank_hours=key.tank_hours,
         baseline=BaselineProfile(key.baseline),
         tariff_peak_ratio=config.tariff_peak_ratio,
-        tank_start_fraction=config.tank_start_fraction,
+        tank_start_fraction=key.tank_start_fraction,
     )
 
 
 def run_keys(config: DesalinationConfig, shapes: tuple[str, ...]) -> list[ShiftKey]:
-    """Return the sweep block, then the band block points not already in it."""
+    """Return the sweep block, then the band and tank-start points not already in it."""
+    start = config.central_tank_start_fraction
     sweep = [
         ShiftKey(
             fleet.name,
@@ -126,6 +130,7 @@ def run_keys(config: DesalinationConfig, shapes: tuple[str, ...]) -> list[ShiftK
             config.central_specific_energy_kwh_m3,
             spare,
             tank,
+            start,
         )
         for fleet in config.fleets
         for baseline in config.baselines
@@ -142,6 +147,7 @@ def run_keys(config: DesalinationConfig, shapes: tuple[str, ...]) -> list[ShiftK
             energy,
             config.central_spare_fraction,
             config.central_tank_hours,
+            start,
         )
         for fleet in config.fleets
         for baseline in config.baselines
@@ -149,7 +155,15 @@ def run_keys(config: DesalinationConfig, shapes: tuple[str, ...]) -> list[ShiftK
         for shape in shapes
         for energy in config.specific_energy_kwh_m3
     ]
-    return list(dict.fromkeys(sweep + band))
+    starts = [
+        ShiftKey(fleet.name, baseline, shape, policy, *central_fleet_values(config)[:3], level)
+        for fleet in config.fleets
+        for baseline in config.baselines
+        for policy in config.policies
+        for shape in shapes
+        for level in config.tank_start_fraction
+    ]
+    return list(dict.fromkeys(sweep + band + starts))
 
 
 def load_desalination_inputs(chira: ChiraConfig) -> DesalinationInputs:
@@ -191,38 +205,41 @@ def headline_summary(
 ) -> pd.DataFrame:
     """Return per fleet, baseline, policy and metric the central value and its bands.
 
-    ``central`` is the first shape at central specific energy, spare fraction and tank;
-    ``shape_min``/``shape_max`` span the shapes and ``grid_min``/``grid_max`` span shapes
-    and specific energies, both at central spare fraction and tank.
+    All at central spare fraction and tank. ``central`` is the first shape at central
+    specific energy and tank start; ``shape_min``/``shape_max`` span the shapes and
+    ``start_min``/``start_max`` the tank starts, each with the rest central;
+    ``grid_min``/``grid_max`` span every run: shapes times specific energies and shapes
+    times tank starts.
     """
     totals = runs[runs[MONTH_LABEL] == TOTAL_LABEL]
-    band = totals[is_central(totals, config)]
-    at_energy = band[band["specific_energy_kwh_m3"] == config.central_specific_energy_kwh_m3]
     rows = []
-    for (fleet, baseline, policy), group in band.groupby(
-        ["fleet", "baseline", "policy"], sort=False
+    for labels, group in totals[is_central(totals, config)].groupby(
+        list(SUMMARY_GROUP), sort=False
     ):
-        same = at_energy[
-            (at_energy["fleet"] == fleet)
-            & (at_energy["baseline"] == baseline)
-            & (at_energy["policy"] == policy)
-        ]
+        slices = _band_slices(group, config, shapes[0])
         for metric in METRICS:
-            reference = same.loc[same["shape"] == shapes[0], metric]
-            rows.append(
-                {
-                    "fleet": fleet,
-                    "baseline": baseline,
-                    "policy": policy,
-                    "metric": metric,
-                    "central": float(reference.iloc[0]),
-                    "shape_min": float(same[metric].min()),
-                    "shape_max": float(same[metric].max()),
-                    "grid_min": float(group[metric].min()),
-                    "grid_max": float(group[metric].max()),
-                }
-            )
+            row = {**dict(zip(SUMMARY_GROUP, labels, strict=True)), "metric": metric}
+            row["central"] = float(slices["central"][metric].iloc[0])
+            for band in BANDS:
+                row[f"{band}_min"] = float(slices[band][metric].min())
+                row[f"{band}_max"] = float(slices[band][metric].max())
+            rows.append(row)
     return pd.DataFrame(rows)
+
+
+def _band_slices(
+    group: pd.DataFrame, config: DesalinationConfig, central_shape: str
+) -> dict[str, pd.DataFrame]:
+    """Return the central row and the runs each band spans, within one summary group."""
+    energy = group["specific_energy_kwh_m3"] == config.central_specific_energy_kwh_m3
+    start = group["tank_start_fraction"] == config.central_tank_start_fraction
+    shape = group["shape"] == central_shape
+    return {
+        "central": group[energy & start & shape],
+        "shape": group[energy & start],
+        "start": group[energy & shape],
+        "grid": group,
+    }
 
 
 def spare_sweep(
@@ -237,6 +254,7 @@ def spare_sweep(
         (runs[MONTH_LABEL] == TOTAL_LABEL)
         & (runs["shape"] == shapes[0])
         & (runs["specific_energy_kwh_m3"] == config.central_specific_energy_kwh_m3)
+        & (runs["tank_start_fraction"] == config.central_tank_start_fraction)
     ]
     columns = ["fleet", "baseline", "policy", "tank_hours", "spare_fraction", *SWEEP_METRICS]
     sweep = totals[columns].sort_values(columns[:5]).reset_index(drop=True)
@@ -378,12 +396,13 @@ def _order_pairs(
     }
 
 
-def central_fleet_values(config: DesalinationConfig) -> tuple[float, float, float]:
-    """Return central specific energy, spare fraction and tank hours."""
+def central_fleet_values(config: DesalinationConfig) -> tuple[float, float, float, float]:
+    """Return central specific energy, spare fraction, tank hours and tank start."""
     return (
         config.central_specific_energy_kwh_m3,
         config.central_spare_fraction,
         config.central_tank_hours,
+        config.central_tank_start_fraction,
     )
 
 

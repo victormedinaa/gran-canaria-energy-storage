@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -6,6 +7,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from gcstorage.chira_metrics import TOTAL_LABEL
 from gcstorage.combined import (
     after_shift,
     joint,
@@ -15,11 +17,19 @@ from gcstorage.combined import (
     storage_first,
 )
 from gcstorage.config import load_desalination_config
-from gcstorage.desalination import curtailment_by_local_hour, fleet_table, run_keys
+from gcstorage.desalination import (
+    METRICS,
+    ShiftKey,
+    curtailment_by_local_hour,
+    fleet_table,
+    headline_summary,
+    run_keys,
+)
 from gcstorage.fleet import BaselineProfile, FleetSchedule, FleetSpec, SweptFleet
 from gcstorage.forecast import PersistenceClimatology
 from gcstorage.load_shift import GreedyShift, PerfectForesightShift, RollingShift, ShiftPolicy
 from gcstorage.load_shift_metrics import account
+from gcstorage.official import MONTH_LABEL
 from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, RollingPolicy, StoragePolicy
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch
 
@@ -124,9 +134,35 @@ def test_committed_config_grid_has_sweep_and_band_blocks() -> None:
     keys = run_keys(config, ("central", "high", "neutral"))
     sweep = 2 * 2 * 3 * 7 * 4
     band_extra = 2 * 2 * 3 * (3 * 3 - 1)
-    assert len(keys) == sweep + band_extra
+    start_extra = 2 * 2 * 3 * 3 * (3 - 1)
+    assert len(keys) == sweep + band_extra + start_extra
     assert len(set(keys)) == len(keys)
     assert {key.shape for key in keys} == {"central", "high", "neutral"}
+    assert {key.tank_start_fraction for key in keys} == {0.0, 0.5, 1.0}
+    off_centre = [key for key in keys if key.tank_start_fraction != 0.5]
+    assert {key.spare_fraction for key in off_centre} == {0.1}
+    assert {key.specific_energy_kwh_m3 for key in off_centre} == {3.93}
+
+
+def synthetic_total(key: ShiftKey) -> float:
+    shape_offset = {"central": 0.0, "high": 100.0, "neutral": -100.0}[key.shape]
+    return 10.0 * key.tank_start_fraction + key.specific_energy_kwh_m3 + shape_offset
+
+
+def test_headline_summary_separates_shape_start_and_grid_bands() -> None:
+    config = load_desalination_config(REPO_ROOT / "configs" / "desalination.yaml")
+    shapes = ("central", "high", "neutral")
+    rows = [
+        {**asdict(key), **dict.fromkeys(METRICS, synthetic_total(key))}
+        for key in run_keys(config, shapes)
+    ]
+    runs = pd.DataFrame(rows).assign(**{MONTH_LABEL: TOTAL_LABEL})
+    summary = headline_summary(runs, config, shapes).set_index(["fleet", "baseline", "policy"])
+    row = summary[summary["metric"] == "displaced_gwh"].loc[("island", "flat", "perfect")]
+    assert row["central"] == pytest.approx(5.0 + 3.93)
+    assert (row["shape_min"], row["shape_max"]) == pytest.approx((-100 + 8.93, 100 + 8.93))
+    assert (row["start_min"], row["start_max"]) == pytest.approx((3.93, 13.93))
+    assert (row["grid_min"], row["grid_max"]) == pytest.approx((-100 + 3.93, 100 + 13.93))
 
 
 def test_config_rejects_a_central_value_outside_its_sweep(tmp_path: Path) -> None:

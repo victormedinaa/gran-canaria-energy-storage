@@ -2,7 +2,7 @@
 
 from datetime import date
 from pathlib import Path
-from typing import Final, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -263,8 +263,11 @@ class DesalinationConfig(Frozen):
     Curtailment, thermal room, shapes, CO2 factors and the rolling forecaster come from
     ``chira_config``, so both levers run on identical inputs. The sweep block runs every
     spare fraction and tank size at the first shape and central specific energy; the band
-    block runs every shape and specific energy at the central spare fraction and tank.
-    ``combined_fleets`` are paired with Chira at central values.
+    block runs every shape and specific energy, then every shape and tank start, at the
+    central spare fraction and tank. Unswept values sit at their centrals.
+    ``tank_start_fraction`` is the tank level at 00:00 UTC each day as a fraction of the
+    tank, which the day must return to. ``combined_fleets`` are paired with Chira at
+    central values.
     """
 
     name: str
@@ -280,7 +283,8 @@ class DesalinationConfig(Frozen):
     central_tank_hours: float = Field(ge=0)
     baselines: tuple[Literal["flat", "tariff"], ...] = Field(min_length=1)
     tariff_peak_ratio: float = Field(0.5, gt=0, le=1)
-    tank_start_fraction: float = Field(0.5, ge=0, le=1)
+    tank_start_fraction: tuple[Annotated[float, Field(ge=0, le=1)], ...] = Field(min_length=1)
+    central_tank_start_fraction: float = Field(ge=0, le=1)
     policies: tuple[Literal["greedy", "rolling", "perfect"], ...] = Field(min_length=1)
     combined_fleets: tuple[str, ...] = ()
 
@@ -290,6 +294,7 @@ class DesalinationConfig(Frozen):
             (self.central_specific_energy_kwh_m3, self.specific_energy_kwh_m3),
             (self.central_spare_fraction, self.spare_fraction),
             (self.central_tank_hours, self.tank_hours),
+            (self.central_tank_start_fraction, self.tank_start_fraction),
         )
         if any(central not in values for central, values in pairs):
             raise ValueError("every central value must be one of its swept values")
