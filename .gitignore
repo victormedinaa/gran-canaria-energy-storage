@@ -21,6 +21,7 @@ results/*
 !results/official_erni/
 !results/official_headline/
 !results/headline/
+!results/chira/
 !results/official_2025_month_floor/
 !results/crosscheck/
 !results/curtailment_2025_esios/
