@@ -710,3 +710,21 @@ on hours near the floor, so the comparison of levers carries the conclusion: aga
 at 10 % spare 3.7 GWh, and the floor scenarios 12.9, 21.4 and 32.3 GWh. The floor
 scenarios are labelled scenarios because the rule is unpublished.
 
+## 33. Desalination assumptions, decided
+
+No source fixes these values. They are decided, not open, and every one is either swept
+or stated as a limitation.
+
+- Central values and their sweeps: spare capacity 0.10 (0 to 0.25), tank 12 h of mean
+  production (0, 6, 12, 24 h), specific energy 3.93 kWh/m3 (3.76 to 4.1), tank half
+  full at 00:00 UTC (empty and full), flat baseline (tariff-shaped), tariff peak ratio
+  0.5 (not swept; 0.73 in effect at 10 % spare, section 30). Sections 27 to 30 give the
+  sources for each range.
+- No minimum on or off time per train; the hourly step is the only minimum. This is a
+  limitation: with real trains each change of load would come in steps.
+- The water balance closes over each UTC day. 00:00 UTC is local midnight only in
+  winter (WET); in summer (WEST) the day runs from 01:00 local time.
+- Curtailment shares are reported over all days, with the weekday midday share beside
+  them (`results/desalination/curtailment_by_local_hour.csv`), because the tariff treats
+  weekends as its cheapest period all day.
+

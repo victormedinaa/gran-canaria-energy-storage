@@ -487,7 +487,7 @@ uv run gcstorage download --config configs/context_2019_2024.yaml
 uv run gcstorage curtailment --config configs/context_2019_2024.yaml
 
 # Salto de Chira counterfactual on the headline period, after compare-official
-# 90 dispatch runs, about 4.5 min on a laptop CPU
+# 90 dispatch runs and the residual-spill breakdown, about 2 min on a laptop CPU
 uv run gcstorage download --only emission-factors
 uv run gcstorage chira
 # Rolling plan on oracle and split forecasts at the central point, about 1.5 min
@@ -683,7 +683,9 @@ results.
   central value, with empty and full swept; tariff baseline with weekday peak hours at
   half the load of the other hours; national holidays ignored in the tariff calendar;
   specific energy constant across load levels; one aggregate load per fleet with no
-  minimum on or off time per train beyond the hour.
+  minimum on or off time per train beyond the hour; the water balance closed over each
+  UTC day; the greedy rule raises load before it cuts it. `docs/decisions.md` section 33
+  lists these as decided.
 
 ## What did not work
 
