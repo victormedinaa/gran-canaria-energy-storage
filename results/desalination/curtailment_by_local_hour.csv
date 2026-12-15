@@ -24,4 +24,7 @@ local_hour,central,high,neutral
 22,0.2204,1.6683,10.8079
 23,4.7603,9.0743,23.8284
 peak_share,0.1338,0.1973,0.2187
+night_share,0.4874,0.4335,0.2086
+midday_share,0.2849,0.3097,0.3556
+weekday_midday_share,0.1285,0.1853,0.1838
 peak_hours_share,0.2675,0.2675,0.2675
