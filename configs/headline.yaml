@@ -1,12 +1,11 @@
 name: headline
-output_dir: results/curtailment
+output_dir: results/headline
 data:
   sources:
-    - {name: visiona, start: 2019-01-01}
     - {name: esios, start: 2025-01-01}
   cache_dir: data/cache
-  start: 2019-01-01
-  end: 2025-12-31
+  start: 2025-01-01
+  end: 2026-10-31
   wind_sites: &sites
     - {name: era5_east, latitude: 28.00, longitude: -15.40}
     - {name: era5_southeast, latitude: 27.75, longitude: -15.50}

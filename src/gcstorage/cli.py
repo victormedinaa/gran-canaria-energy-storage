@@ -21,6 +21,7 @@ from gcstorage.http import RetryPolicy
 from gcstorage.official import OfficialCurtailmentArchive
 from gcstorage.pipeline import (
     load_hourly,
+    load_official,
     run_crosscheck,
     run_curtailment,
     run_official_comparison,
@@ -42,8 +43,9 @@ SMOKE_CONFIG = Path("configs/smoke.yaml")
 HEADLINE_CONFIG = Path("configs/headline.yaml")
 REFERENCE_TABLE = Path("configs/reference_annual.yaml")
 SMOKE_FIGURE = Path("docs/figures/smoke_curtailment.png")
-ESIOS_2025_CONFIG = Path("configs/esios_2025.yaml")
-OFFICIAL_FIGURE = Path("docs/figures/official_vs_estimate_2025.png")
+OFFICIAL_OUTPUT = Path("results/official_headline")
+OFFICIAL_FIGURE = Path("docs/figures/official_vs_estimate_headline.png")
+OFFICIAL_SERIES = Path("results/official_erni/monthly_mwh.csv")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -74,6 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_reconcile(commands)
     _add_last_day(commands)
     _add_compare_official(commands)
+    _add_official_series(commands)
     _add_crosscheck(commands)
     return parser
 
@@ -83,10 +86,22 @@ def _add_compare_official(commands: argparse._SubParsersAction[argparse.Argument
         "compare-official",
         help="compare the estimate with e·sios monthly curtailment and calibrate to it",
     )
-    compare.add_argument("--config", type=Path, default=ESIOS_2025_CONFIG, help="run config")
-    compare.add_argument("--output-dir", type=Path, default=Path("results/official_2025"))
+    compare.add_argument("--config", type=Path, default=HEADLINE_CONFIG, help="run config")
+    compare.add_argument(
+        "--output-dir", type=Path, default=OFFICIAL_OUTPUT, help="directory for the tables"
+    )
     compare.add_argument("--figure", type=Path, default=OFFICIAL_FIGURE, help="output figure")
     compare.set_defaults(handler=_compare_official)
+
+
+def _add_official_series(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    series = commands.add_parser(
+        "official-series",
+        help="write cached e·sios monthly curtailment (2200 to 2202) for the config window",
+    )
+    series.add_argument("--config", type=Path, default=HEADLINE_CONFIG, help="run config")
+    series.add_argument("--output", type=Path, default=OFFICIAL_SERIES, help="output CSV")
+    series.set_defaults(handler=_official_series)
 
 
 def _add_crosscheck(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -263,6 +278,17 @@ def _compare_official(args: argparse.Namespace) -> None:
         sys.stdout.write(result.annual.to_string(index=False) + "\n")
         sys.stdout.write(result.correlations.to_string() + "\n")
     sys.stdout.write(f"outputs: {args.output_dir}  figure: {args.figure}\n")
+
+
+def _official_series(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    official = load_official(config)
+    first, last = config.data.start.strftime("%Y-%m"), config.data.end.strftime("%Y-%m")
+    window = official.loc[(official.index >= first) & (official.index <= last)]
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    window.to_csv(args.output, float_format="%.2f")
+    sys.stdout.write(window.to_string() + "\n")
+    sys.stdout.write(f"written: {args.output}\n")
 
 
 def _crosscheck(args: argparse.Namespace) -> None:
