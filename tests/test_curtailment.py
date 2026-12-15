@@ -5,6 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from gcstorage import columns as col
+from gcstorage.calibration import calibrate_to_monthly
 from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CurtailmentConfig
 from gcstorage.curtailment import (
@@ -20,6 +21,7 @@ from gcstorage.curtailment import (
     unconstrained_hours,
 )
 from gcstorage.errors import CoverageError
+from gcstorage.official import local_month_labels
 from gcstorage.weather import SHORTWAVE, WIND_SPEED
 
 SETTINGS = CurtailmentConfig()
@@ -88,10 +90,14 @@ def test_diagnostics_report_holdout_scores_per_year() -> None:
 
 def contract_sources() -> list[CurtailmentSource]:
     inputs, injected = synthetic_inputs()
-    return [estimate_curtailment(inputs, SETTINGS), RecordedCurtailment(injected)]
+    estimated = estimate_curtailment(inputs, SETTINGS)
+    months = local_month_labels(pd.DatetimeIndex(injected.index))
+    official = injected.groupby(months.to_numpy()).sum() * 1.5
+    calibrated = calibrate_to_monthly(estimated.estimate, official)
+    return [estimated, RecordedCurtailment(injected), calibrated]
 
 
-@pytest.mark.parametrize("source", contract_sources(), ids=["estimated", "recorded"])
+@pytest.mark.parametrize("source", contract_sources(), ids=["estimated", "recorded", "calibrated"])
 def test_curtailment_source_contract(source: CurtailmentSource) -> None:
     index = pd.date_range("2023-06-10", periods=48, freq="1h", tz="UTC")
     band = source.band(index)
@@ -140,10 +146,12 @@ def test_alternate_days_split_is_balanced_for_strided_days() -> None:
     assert alternate_days(index).tolist() == [True, True, False, False] * 2
 
 
-@pytest.mark.parametrize("source_id", ["estimated", "recorded"])
+@pytest.mark.parametrize("source_id", ["estimated", "recorded", "calibrated"])
 def test_hourly_conditions_bundle_any_curtailment_source(source_id: str) -> None:
     inputs, _ = synthetic_inputs()
-    source = dict(zip(["estimated", "recorded"], contract_sources(), strict=True))[source_id]
+    source = dict(zip(["estimated", "recorded", "calibrated"], contract_sources(), strict=True))[
+        source_id
+    ]
     conditions = hourly_conditions(inputs.observed, source, SETTINGS.floor_quantile)
     frame = conditions.to_frame()
     assert list(frame.columns) == [
@@ -156,3 +164,12 @@ def test_hourly_conditions_bundle_any_curtailment_source(source_id: str) -> None
     ]
     assert (conditions.thermal_floor <= conditions.thermal.max()).all()
     assert frame.index.equals(inputs.observed.index)
+
+
+def test_month_floor_tracks_each_month_separately() -> None:
+    index = pd.date_range("2025-01-01", "2025-02-28 23:00", freq="1h", tz="UTC")
+    thermal = pd.Series(np.where(index.month == 1, 300.0, 200.0), index=index)
+    by_month = thermal_floor(thermal, 0.05, "month")
+    by_season = thermal_floor(thermal, 0.05, "season")
+    assert by_month[index.month == 1].unique().tolist() == [300.0]
+    assert by_season.unique().tolist() == [200.0]

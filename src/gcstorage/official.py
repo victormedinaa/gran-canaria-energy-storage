@@ -4,8 +4,9 @@ e·sios publishes "Energía Renovable No Integrable por restricciones técnicas 
 real" (ERNI) for the non-peninsular systems in three indicators: 2200 for technical
 restrictions (RTT), 2201 for balance and 2202 for their total. Values are monthly energy;
 the indicator metadata names the magnitude "Energía" without a unit, and the values are
-read as MWh (see ``docs/decisions.md``). Months are labelled by the indicator's own
-local time, Europe/Madrid.
+read as MWh because their 2025 sum, 214.9, matches the 215 GWh reported for that year
+(see ``docs/decisions.md``). Months are labelled by the wall clock of the indicator's
+``datetime`` field.
 """
 
 from collections.abc import Mapping
@@ -15,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from gcstorage import columns as col
 from gcstorage.cache import RawCache
 from gcstorage.errors import MissingCacheError
 from gcstorage.esios import ESIOS_URL, GRAN_CANARIA_GEO_ID, esios_headers, parse_indicator_body
@@ -92,7 +94,17 @@ class OfficialCurtailmentArchive:
         return frame
 
 
-def month_labels(index: pd.DatetimeIndex) -> pd.Index:
-    """Return the Europe/Madrid ``YYYY-MM`` label of every UTC timestamp."""
-    labels: list[str] = list(index.tz_convert(ESIOS_LOCAL_TZ).strftime("%Y-%m"))
+def month_labels(index: pd.DatetimeIndex, tz: str | ZoneInfo = ESIOS_LOCAL_TZ) -> pd.Index:
+    """Return the ``YYYY-MM`` label of every UTC timestamp in time zone ``tz``."""
+    labels: list[str] = list(index.tz_convert(tz).strftime("%Y-%m"))
     return pd.Index(labels, name=MONTH_LABEL)
+
+
+def local_month_labels(index: pd.DatetimeIndex) -> pd.Index:
+    """Return the Atlantic/Canary ``YYYY-MM`` label of every UTC timestamp.
+
+    Official months are read from the indicator's own wall clock, which the 5-minute
+    series show to be Canary wall time (see :func:`gcstorage.esios.corrected_clock`), so
+    hourly data are grouped by Canary local month.
+    """
+    return month_labels(index, col.LOCAL_TZ)
