@@ -1,0 +1,6 @@
+thermal_above_floor,available_gwh,spilled_pump_limited_gwh,spilled_reservoir_full_gwh,curtailed_hours,residual_spill_gwh,share_of_residual_spill
+at_or_below_floor,59.4493,0.6340,20.8045,623,21.4385,0.3143
+0_to_30_mw,186.6402,6.4654,26.6440,1900,33.1094,0.4854
+30_to_60_mw,98.1077,6.6880,5.4224,898,12.1104,0.1775
+over_60_mw,14.8910,0.0044,1.5515,172,1.5558,0.0228
+total,359.0883,13.7918,54.4224,3593,68.2141,1.0000
