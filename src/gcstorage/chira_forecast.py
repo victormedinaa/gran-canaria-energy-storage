@@ -22,7 +22,7 @@ from gcstorage.policies import (
     RollingPolicy,
     StoragePolicy,
 )
-from gcstorage.provenance import write_run_metadata
+from gcstorage.provenance import NO_SAMPLING, write_run_metadata
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch
 
 DIAGNOSTIC_FILE: Final = "forecast_diagnostic.csv"
@@ -66,5 +66,5 @@ def run_forecast_diagnostic(config: ChiraConfig) -> pd.DataFrame:
     out = config.output_dir
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / DIAGNOSTIC_FILE, float_format="%.4f")
-    write_run_metadata(out, config, DIAGNOSTIC_METADATA)
+    write_run_metadata(out, config, DIAGNOSTIC_METADATA, NO_SAMPLING)
     return table

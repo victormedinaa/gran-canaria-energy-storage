@@ -56,7 +56,7 @@ from gcstorage.load_shift import (
 from gcstorage.load_shift_metrics import FLOW_COLUMNS, shift_metrics
 from gcstorage.official import MONTH_LABEL
 from gcstorage.policies import StoragePolicy
-from gcstorage.provenance import write_run_metadata
+from gcstorage.provenance import NO_SAMPLING, write_run_metadata
 from gcstorage.storage import Dispatch, DispatchLimits, StorageSpec, check_dispatch
 
 logger = logging.getLogger(__name__)
@@ -337,7 +337,7 @@ def run_desalination(config: DesalinationConfig) -> pd.DataFrame:
     curtailment_by_local_hour(inputs.limits).to_csv(
         out / "curtailment_by_local_hour.csv", float_format="%.4f"
     )
-    write_run_metadata(out, config)
+    write_run_metadata(out, config, randomness=NO_SAMPLING)
     return summary
 
 
@@ -414,7 +414,7 @@ def run_combined(config: DesalinationConfig) -> pd.DataFrame:
     out = config.output_dir
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / COMBINED_FILE, index=False, float_format="%.4f")
-    write_run_metadata(out, config, COMBINED_METADATA)
+    write_run_metadata(out, config, COMBINED_METADATA, NO_SAMPLING)
     return table
 
 

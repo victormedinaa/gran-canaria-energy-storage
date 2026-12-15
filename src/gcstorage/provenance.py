@@ -12,6 +12,8 @@ from pydantic import BaseModel
 
 PACKAGES = ("gcstorage", "numpy", "pandas", "pyarrow", "pydantic", "httpx", "matplotlib", "scipy")
 OUTPUT_PATHS = (":(exclude)results", ":(exclude)docs/figures")
+ALTERNATE_DAY_HOLDOUT = "none; hold-out split by alternate days"
+NO_SAMPLING = "none; deterministic rules and linear programmes, no sampling"
 
 
 def git_sha(repo_dir: Path) -> str:
@@ -46,11 +48,17 @@ def write_hourly_csv(frame: pd.DataFrame, path: Path) -> Path:
     return path
 
 
-def write_run_metadata(output_dir: Path, config: BaseModel, name: str = "run.json") -> Path:
+def write_run_metadata(
+    output_dir: Path,
+    config: BaseModel,
+    name: str = "run.json",
+    randomness: str = ALTERNATE_DAY_HOLDOUT,
+) -> Path:
     """Write ``name`` (default ``run.json``) with the resolved config and environment.
 
-    The estimate uses no random numbers, so no seed is recorded; the hold-out split is by
-    alternate days.
+    No run uses random numbers, so no seed is recorded. ``randomness`` says so for the
+    run at hand: the curtailment estimate splits its hold-out by alternate days, the
+    dispatch and rescheduling runs pass :data:`NO_SAMPLING`.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     record = {
@@ -58,7 +66,7 @@ def write_run_metadata(output_dir: Path, config: BaseModel, name: str = "run.jso
         "git_sha": git_sha(Path.cwd()),
         "python": platform.python_version(),
         "packages": {name: _version(name) for name in PACKAGES},
-        "randomness": "none; hold-out split by alternate days",
+        "randomness": randomness,
         "config": json.loads(config.model_dump_json()),
     }
     path = output_dir / name

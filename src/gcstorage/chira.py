@@ -26,7 +26,7 @@ from gcstorage.policies import (
     RollingPolicy,
     StoragePolicy,
 )
-from gcstorage.provenance import write_run_metadata
+from gcstorage.provenance import NO_SAMPLING, write_run_metadata
 from gcstorage.sources import build_generation_source
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch, dispatch_limits
 
@@ -253,5 +253,5 @@ def run_chira(config: ChiraConfig) -> pd.DataFrame:
     runs.to_csv(out / "runs.csv", index=False, float_format="%.4f")
     summary = headline_summary(runs, config)
     summary.to_csv(out / "headline_summary.csv", index=False, float_format="%.4f")
-    write_run_metadata(out, config)
+    write_run_metadata(out, config, randomness=NO_SAMPLING)
     return summary
