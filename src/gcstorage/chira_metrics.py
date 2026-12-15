@@ -20,6 +20,7 @@ start, ``absorbed = displaced + losses + end_stock``.
 from collections.abc import Callable, Mapping
 from typing import Final
 
+import numpy as np
 import pandas as pd
 
 from gcstorage.errors import CoverageError
@@ -28,6 +29,12 @@ from gcstorage.storage import Dispatch, DispatchLimits, StorageSpec
 
 MWH_PER_GWH: Final = 1000.0
 TOTAL_LABEL: Final = "total"
+FLOOR_GAP_BANDS: Final = (
+    ("at_or_below_floor", 0.0),
+    ("0_to_30_mw", 30.0),
+    ("30_to_60_mw", 60.0),
+    ("over_60_mw", np.inf),
+)
 
 
 Co2Valuation = Callable[[pd.Series], pd.Series]
@@ -64,6 +71,36 @@ def dispatch_metrics(
     monthly.loc[TOTAL_LABEL] = monthly.sum(min_count=1)
     monthly.loc[TOTAL_LABEL, "end_stock_gwh"] = end_stock.iloc[-1]
     return monthly
+
+
+def spill_by_floor_gap(
+    dispatch: Dispatch,
+    limits: DispatchLimits,
+    storage: StorageSpec,
+    gap_mw: pd.Series,
+) -> pd.DataFrame:
+    """Return the curtailment the plant leaves, by thermal output's distance above its floor.
+
+    ``gap_mw`` is thermal output minus the must-run floor in each hour, MW. Rows are the
+    bands of :data:`FLOOR_GAP_BANDS` plus a ``total`` row; columns are curtailed hours,
+    available curtailment, both spills and their sum in GWh, and each band's share of
+    that sum.
+    """
+    terms = _balance_terms(dispatch, limits, storage)
+    frame = terms[["available_gwh", "spilled_pump_limited_gwh", "spilled_reservoir_full_gwh"]]
+    frame = frame.assign(
+        curtailed_hours=(terms["available_gwh"] > 0).astype(int),
+        residual_spill_gwh=terms["spilled_pump_limited_gwh"] + terms["spilled_reservoir_full_gwh"],
+    )
+    edges = [-np.inf, *(edge for _, edge in FLOOR_GAP_BANDS[:-1]), np.inf]
+    labels = [label for label, _ in FLOOR_GAP_BANDS]
+    bands = pd.cut(gap_mw.reindex(frame.index), edges, labels=labels)
+    table = frame.groupby(bands, observed=False).sum()
+    table.index = table.index.astype(str)
+    table.loc[TOTAL_LABEL] = table.sum()
+    total = float(table["residual_spill_gwh"].iloc[:-1].sum())
+    table["share_of_residual_spill"] = table["residual_spill_gwh"] / total
+    return table.rename_axis("thermal_above_floor")
 
 
 def _flows(

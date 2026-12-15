@@ -14,7 +14,7 @@ import pandas as pd
 
 from gcstorage import columns as col
 from gcstorage.cache import RawCache
-from gcstorage.chira_metrics import TOTAL_LABEL, Co2Valuation, dispatch_metrics
+from gcstorage.chira_metrics import TOTAL_LABEL, Co2Valuation, dispatch_metrics, spill_by_floor_gap
 from gcstorage.config import ChiraConfig, ForecastConfig, RunConfig, ScenarioConfig, load_config
 from gcstorage.emissions import CanaryEmissionFactors, co2_avoided, hourly_factors
 from gcstorage.forecast import PersistenceClimatology
@@ -33,6 +33,7 @@ from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch, dispa
 logger = logging.getLogger(__name__)
 
 CURTAILMENT_COLUMN: Final = "curtailment_central"
+RESIDUAL_SPILL_FILE: Final = "residual_spill_by_floor_gap.csv"
 KEY_COLUMNS: Final = ("scenario", "shape", "policy", "energy_mwh", "efficiency")
 METRICS: Final = (
     "absorbed_gwh",
@@ -239,8 +240,25 @@ def headline_summary(runs: pd.DataFrame, config: ChiraConfig) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def residual_spill(inputs: ChiraInputs, config: ChiraConfig) -> pd.DataFrame:
+    """Return where the central plant's unpumped curtailment falls against the floor.
+
+    Headline scenario, first shape, central plant, perfect foresight. Thermal output
+    above the floor is measured on the observed hour against the seasonal floor, before
+    any relaxation; see :func:`gcstorage.chira_metrics.spill_by_floor_gap`.
+    """
+    conditions = inputs.conditions[config.shapes[0]]
+    limits = headline_limits(conditions, config)
+    plant = central_plant(config)
+    dispatch = PerfectForesightPolicy().dispatch(limits, plant)
+    check_dispatch(dispatch, limits, plant)
+    gap = conditions["thermal"] - conditions["thermal_floor"]
+    return spill_by_floor_gap(dispatch, limits, plant, gap)
+
+
 def run_chira(config: ChiraConfig) -> pd.DataFrame:
-    """Run the whole grid, write ``runs.csv``, ``headline_summary.csv`` and ``run.json``."""
+    """Run the whole grid; write ``runs.csv``, ``headline_summary.csv``,
+    ``residual_spill_by_floor_gap.csv`` and ``run.json``."""
     inputs = load_chira_inputs(config)
     keys = run_keys(config)
     frames = []
@@ -253,5 +271,6 @@ def run_chira(config: ChiraConfig) -> pd.DataFrame:
     runs.to_csv(out / "runs.csv", index=False, float_format="%.4f")
     summary = headline_summary(runs, config)
     summary.to_csv(out / "headline_summary.csv", index=False, float_format="%.4f")
+    residual_spill(inputs, config).to_csv(out / RESIDUAL_SPILL_FILE, float_format="%.4f")
     write_run_metadata(out, config, randomness=NO_SAMPLING)
     return summary

@@ -4,7 +4,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from gcstorage.chira_metrics import dispatch_metrics
+from gcstorage.chira_metrics import FLOOR_GAP_BANDS, dispatch_metrics, spill_by_floor_gap
 from gcstorage.forecast import OracleForecaster, PersistenceClimatology, SplitForecaster
 from gcstorage.policies import (
     GreedyPolicy,
@@ -178,3 +178,22 @@ def test_greedy_matches_perfect_foresight_when_hours_are_disjoint(
     greedy = GreedyPolicy().dispatch(limits, plant).turbine_mw.sum()
     perfect = PerfectForesightPolicy().dispatch(limits, plant).turbine_mw.sum()
     assert greedy == pytest.approx(perfect, rel=1e-6, abs=1e-6)
+
+
+def test_spill_by_floor_gap_is_hand_computed() -> None:
+    index = pd.date_range("2025-05-05", periods=4, freq="1h", tz="UTC")
+    limits = DispatchLimits(
+        pd.Series([60.0, 50.0, 10.0, 0.0], index), pd.Series([0.0, 0.0, 0.0, 20.0], index)
+    )
+    plant = StorageSpec(energy_mwh=50.0, pump_mw=40.0, turbine_mw=35.0, round_trip_efficiency=1.0)
+    dispatch = GreedyPolicy().dispatch(limits, plant)
+    gap = pd.Series([0.0, 30.0, 45.0, 100.0], index)
+    table = spill_by_floor_gap(dispatch, limits, plant, gap)
+    assert table.index.tolist() == [*(label for label, _ in FLOOR_GAP_BANDS), "total"]
+    pump_limited = table["spilled_pump_limited_gwh"] * 1000
+    reservoir_full = table["spilled_reservoir_full_gwh"] * 1000
+    assert pump_limited.tolist() == pytest.approx([20, 10, 0, 0, 30])
+    assert reservoir_full.tolist() == pytest.approx([0, 30, 10, 0, 40])
+    shares = table["share_of_residual_spill"].tolist()
+    assert shares == pytest.approx([2 / 7, 4 / 7, 1 / 7, 0, 1])
+    assert table["curtailed_hours"].tolist() == [1, 1, 1, 0, 3]
