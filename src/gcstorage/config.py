@@ -145,6 +145,7 @@ class ReferenceConfig(Frozen):
 
 
 CurtailmentInput = Literal["official_calibrated", "raw_estimate"]
+ShapeName = Literal["central", "high", "neutral"]
 
 
 class RunConfig(Frozen):
@@ -152,7 +153,8 @@ class RunConfig(Frozen):
 
     ``curtailment_input`` chooses the hourly curtailment written for downstream use: the
     estimate calibrated to official monthly totals under capacity caps (needs official
-    data for every month of the window), or the raw estimate band.
+    data for every month of the window), or the raw estimate band. ``calibration_shape``
+    names the hourly shape of the calibrated input (see :mod:`gcstorage.shapes`).
     """
 
     name: str
@@ -162,6 +164,7 @@ class RunConfig(Frozen):
     curtailment: CurtailmentConfig = CurtailmentConfig()
     reference: ReferenceConfig | None = None
     curtailment_input: CurtailmentInput = "official_calibrated"
+    calibration_shape: ShapeName = "central"
 
 
 def load_config(path: Path) -> RunConfig:

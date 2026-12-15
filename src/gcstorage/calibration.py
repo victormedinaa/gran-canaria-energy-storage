@@ -1,21 +1,16 @@
-"""Curtailment estimate rescaled to official monthly totals under a capacity cap.
+"""Hourly shapes rescaled to official monthly totals under a capacity cap.
 
-The ERA5 estimate gives an hourly shape; e·sios gives monthly totals. Within each month the
-calibrated series is the estimate's hourly shape times one level, chosen so that the month,
-annualised to all its hours, equals the official total. No hour may exceed its headroom,
-the estimated wind plus PV capacity minus the observed wind plus PV output: an hour that
-would exceed it is held at the cap and its excess goes to the month's other hours in
-proportion to the shape (:func:`fill_under_caps`). Energy that fits under no cap is reported
-as a residual instead of being placed.
-
-If the central shape would need a level above ``max_shape_factor``, it is nearly zero that
-month and would pile the whole total onto a few hours, so the high bound supplies the shape
-instead. ``MAX_SHAPE_FACTOR`` is an assumed value; :func:`guard_sensitivity` reports how the
-result moves with it. The result is a zero-width band: its uncertainty is in the hourly
-distribution, which the monthly totals cannot constrain.
+e·sios gives monthly curtailment totals; an hourly shape (:mod:`gcstorage.shapes`) says how
+each month is spread over its hours. Within each month the calibrated series is the shape
+times one level, chosen so that the month, annualised to all its hours, equals the official
+total. No hour may exceed its headroom, the wind plus PV capacity minus the observed wind
+plus PV output: an hour that would exceed it is held at the cap and its excess goes to the
+month's other hours in proportion to the shape (:func:`fill_under_caps`). Energy that fits
+under no cap is reported as a residual instead of being placed. The result is a zero-width
+band: its uncertainty is in the hourly distribution, which the monthly totals cannot
+constrain, and is explored by swapping the shape.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -27,9 +22,6 @@ from gcstorage.curtailment import CalibrationError, CurtailmentBand, EstimationI
 from gcstorage.errors import CoverageError
 from gcstorage.official import MONTH_LABEL, local_month_labels
 
-SHAPE_CENTRAL: Final = "central"
-SHAPE_HIGH: Final = "high"
-MAX_SHAPE_FACTOR: Final = 10.0
 MWH_PER_GWH: Final = 1000.0
 ROUNDING_MWH: Final = 1e-9
 
@@ -44,8 +36,8 @@ class MonthlyCalibratedCurtailment:
         Hourly curtailment in MW, never above the hour's headroom. Each month's annualised
         total equals the official one minus ``residual_mwh``.
     factors
-        Per month: ``hours_covered``, ``hours_in_month``, ``shape`` (``central`` or
-        ``high``), ``raw_shape_mwh``, ``official_mwh``, ``factor`` (the level applied to
+        Per month: ``hours_covered``, ``hours_in_month``, ``shape`` (the shape used that
+        month), ``raw_shape_mwh``, ``official_mwh``, ``factor`` (the level applied to
         uncapped hours), ``placed_mwh``, ``residual_mwh`` and ``hours_capped``. Energies are
         annualised to the whole month.
     """
@@ -129,33 +121,44 @@ def hours_in_month(label: str) -> int:
     return int((end - start) / pd.Timedelta(hours=1))
 
 
+@dataclass(frozen=True)
+class ShapeWeights:
+    """Non-negative hourly weights and the name of the shape used in each month.
+
+    Attributes
+    ----------
+    weights
+        Hourly weights on a UTC index; only their proportions within a month matter.
+    used
+        ``YYYY-MM`` label to shape name, for months where a shape falls back to another.
+    """
+
+    weights: pd.Series
+    used: dict[str, str]
+
+
 def calibrate_to_monthly(
-    raw: CurtailmentBand,
-    official_mwh: pd.Series,
-    headroom_mw: pd.Series,
-    max_shape_factor: float = MAX_SHAPE_FACTOR,
+    shape: ShapeWeights, official_mwh: pd.Series, headroom_mw: pd.Series
 ) -> MonthlyCalibratedCurtailment:
-    """Scale ``raw`` so each month's annualised total equals ``official_mwh`` under caps.
+    """Scale ``shape`` so each month's annualised total equals ``official_mwh`` under caps.
 
     Parameters
     ----------
-    raw
-        Hourly curtailment estimate in MW.
+    shape
+        Hourly weights; their index is the calibrated index.
     official_mwh
         Official curtailment per ``YYYY-MM`` month in MWh.
     headroom_mw
-        Most curtailment each hour can hold, in MW, on at least the index of ``raw``.
-    max_shape_factor
-        Largest level the central shape may take before the high shape replaces it.
+        Most curtailment each hour can hold, in MW, on at least the index of ``shape``.
 
     Raises
     ------
     CoverageError
-        If a month of ``raw`` has no official value or an hour has no headroom.
+        If a month has no official value or an hour has no headroom.
     CalibrationError
-        If a month has official curtailment but both central and high shapes are zero.
+        If a month has official curtailment but its weights are all zero.
     """
-    index = pd.DatetimeIndex(raw.central.index)
+    index = pd.DatetimeIndex(shape.weights.index)
     caps = headroom_mw.reindex(index)
     if caps.isna().any():
         raise CoverageError("headroom is missing for some hours of the estimate")
@@ -166,8 +169,9 @@ def calibrate_to_monthly(
             raise CoverageError(f"no official curtailment for {label}")
         in_month = np.asarray(labels == label)
         piece, row = _calibrate_month(
-            raw, in_month, caps[in_month], (label, float(official_mwh[label])), max_shape_factor
+            shape.weights[in_month], caps[in_month], label, float(official_mwh[label])
         )
+        row["shape"] = shape.used[label]
         pieces.append(piece)
         rows.append(row)
     series = pd.concat(pieces).reindex(index)
@@ -176,73 +180,22 @@ def calibrate_to_monthly(
 
 
 def _calibrate_month(
-    raw: CurtailmentBand,
-    in_month: np.ndarray,
-    caps: pd.Series,
-    official: tuple[str, float],
-    max_shape_factor: float,
+    weights: pd.Series, caps: pd.Series, label: str, official_mwh: float
 ) -> tuple[pd.Series, dict[str, object]]:
-    label, official_mwh = official
-    covered = int(in_month.sum())
+    if official_mwh > 0 and weights.sum() <= 0:
+        raise CalibrationError(f"{label}: official curtailment but the shape is zero all month")
+    covered = len(weights)
     scale = hours_in_month(label) / covered
-    shape_name, shape = _shape(raw, in_month, official, scale, max_shape_factor)
-    fill = fill_under_caps(shape.to_numpy(float), caps.to_numpy(float), official_mwh / scale)
+    fill = fill_under_caps(weights.to_numpy(float), caps.to_numpy(float), official_mwh / scale)
     row: dict[str, object] = {
         MONTH_LABEL: label,
         "hours_covered": covered,
         "hours_in_month": hours_in_month(label),
-        "shape": shape_name,
-        "raw_shape_mwh": float(shape.sum()) * scale,
+        "raw_shape_mwh": float(weights.sum()) * scale,
         "official_mwh": official_mwh,
         "factor": fill.level,
         "placed_mwh": float(fill.values.sum()) * scale,
         "residual_mwh": fill.residual * scale,
         "hours_capped": fill.hours_capped,
     }
-    return pd.Series(fill.values, index=shape.index), row
-
-
-def _shape(
-    raw: CurtailmentBand,
-    in_month: np.ndarray,
-    official: tuple[str, float],
-    scale: float,
-    max_shape_factor: float,
-) -> tuple[str, pd.Series]:
-    label, official_mwh = official
-    central = raw.central[in_month]
-    if official_mwh == 0 or central.sum() * max_shape_factor * scale >= official_mwh:
-        return SHAPE_CENTRAL, central
-    high = raw.high[in_month]
-    if high.sum() > 0:
-        return SHAPE_HIGH, high
-    raise CalibrationError(f"{label}: official curtailment but the estimate is zero all month")
-
-
-def guard_sensitivity(
-    raw: CurtailmentBand,
-    official_mwh: pd.Series,
-    headroom_mw: pd.Series,
-    guards: Sequence[float],
-) -> pd.DataFrame:
-    """Calibrate once per ``max_shape_factor`` in ``guards`` and summarise each run.
-
-    Columns per guard: ``months_high_shape``, ``calibrated_gwh``, ``residual_gwh``,
-    ``hours_capped``, ``hours_with_curtailment`` and ``peak_mw``, over the whole index.
-    """
-    rows = []
-    for guard in guards:
-        result = calibrate_to_monthly(raw, official_mwh, headroom_mw, guard)
-        factors, series = result.factors, result.calibrated.central
-        rows.append(
-            {
-                "max_shape_factor": guard,
-                "months_high_shape": int((factors["shape"] == SHAPE_HIGH).sum()),
-                "calibrated_gwh": float(factors["placed_mwh"].sum()) / MWH_PER_GWH,
-                "residual_gwh": float(factors["residual_mwh"].sum()) / MWH_PER_GWH,
-                "hours_capped": int(factors["hours_capped"].sum()),
-                "hours_with_curtailment": int((series > 0).sum()),
-                "peak_mw": float(series.max()),
-            }
-        )
-    return pd.DataFrame(rows).set_index("max_shape_factor")
+    return pd.Series(fill.values, index=weights.index), row

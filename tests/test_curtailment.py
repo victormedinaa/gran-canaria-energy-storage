@@ -5,7 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from gcstorage import columns as col
-from gcstorage.calibration import calibrate_to_monthly, renewable_headroom
+from gcstorage.calibration import renewable_headroom
 from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CurtailmentConfig
 from gcstorage.curtailment import (
@@ -22,6 +22,7 @@ from gcstorage.curtailment import (
 )
 from gcstorage.errors import CoverageError
 from gcstorage.official import local_month_labels
+from gcstorage.shapes import SHAPE_NAMES, ShapeInputs, build_shape, calibrate_shape
 from gcstorage.weather import SHORTWAVE, WIND_SPEED
 
 SETTINGS = CurtailmentConfig()
@@ -93,11 +94,20 @@ def contract_sources() -> list[CurtailmentSource]:
     estimated = estimate_curtailment(inputs, SETTINGS)
     months = local_month_labels(pd.DatetimeIndex(injected.index))
     official = injected.groupby(months.to_numpy()).sum() * 1.5
-    calibrated = calibrate_to_monthly(estimated.estimate, official, renewable_headroom(inputs))
-    return [estimated, RecordedCurtailment(injected), calibrated]
+    floor = thermal_floor(inputs.thermal, SETTINGS.floor_quantile)
+    shaped = ShapeInputs(estimated.estimate, official, inputs.observed, floor)
+    headroom = renewable_headroom(inputs)
+    calibrated = [
+        calibrate_shape(build_shape(name, SETTINGS.central_margin_mw), shaped, headroom)
+        for name in SHAPE_NAMES
+    ]
+    return [estimated, RecordedCurtailment(injected), *calibrated]
 
 
-@pytest.mark.parametrize("source", contract_sources(), ids=["estimated", "recorded", "calibrated"])
+SOURCE_IDS = ["estimated", "recorded", *(f"calibrated_{name}" for name in SHAPE_NAMES)]
+
+
+@pytest.mark.parametrize("source", contract_sources(), ids=SOURCE_IDS)
 def test_curtailment_source_contract(source: CurtailmentSource) -> None:
     index = pd.date_range("2023-06-10", periods=48, freq="1h", tz="UTC")
     band = source.band(index)
@@ -146,12 +156,10 @@ def test_alternate_days_split_is_balanced_for_strided_days() -> None:
     assert alternate_days(index).tolist() == [True, True, False, False] * 2
 
 
-@pytest.mark.parametrize("source_id", ["estimated", "recorded", "calibrated"])
+@pytest.mark.parametrize("source_id", SOURCE_IDS)
 def test_hourly_conditions_bundle_any_curtailment_source(source_id: str) -> None:
     inputs, _ = synthetic_inputs()
-    source = dict(zip(["estimated", "recorded", "calibrated"], contract_sources(), strict=True))[
-        source_id
-    ]
+    source = dict(zip(SOURCE_IDS, contract_sources(), strict=True))[source_id]
     conditions = hourly_conditions(inputs.observed, source, SETTINGS.floor_quantile)
     frame = conditions.to_frame()
     assert list(frame.columns) == [

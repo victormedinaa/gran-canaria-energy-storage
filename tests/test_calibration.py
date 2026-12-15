@@ -5,16 +5,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from gcstorage import columns as col
-from gcstorage.calibration import (
-    calibrate_to_monthly,
-    fill_under_caps,
-    guard_sensitivity,
-    hours_in_month,
-)
+from gcstorage.calibration import MonthlyCalibratedCurtailment, fill_under_caps, hours_in_month
 from gcstorage.config import ReferenceConfig
 from gcstorage.curtailment import CalibrationError, CurtailmentBand
 from gcstorage.errors import CoverageError
 from gcstorage.official_comparison import annual_comparison, monthly_comparison
+from gcstorage.shapes import CentralShape, ShapeInputs, calibrate_shape, guard_sensitivity
 
 TOLERANCE = 1e-6
 UNBOUNDED = 1e9
@@ -40,6 +36,18 @@ def band_over(start: str, hours: int, low: float, central: float, high: float) -
 
 def unbounded(band: CurtailmentBand) -> pd.Series:
     return pd.Series(UNBOUNDED, index=band.central.index)
+
+
+def shape_inputs(raw: CurtailmentBand, official_mwh: pd.Series) -> ShapeInputs:
+    index = raw.central.index
+    observed = pd.DataFrame(0.0, index=index, columns=list(col.POWER_COLUMNS))
+    return ShapeInputs(raw, official_mwh, observed, pd.Series(0.0, index=index))
+
+
+def calibrate_central(
+    raw: CurtailmentBand, official_mwh: pd.Series, headroom: pd.Series
+) -> MonthlyCalibratedCurtailment:
+    return calibrate_shape(CentralShape(), shape_inputs(raw, official_mwh), headroom)
 
 
 @given(shape_caps_total())
@@ -98,7 +106,7 @@ def test_hours_in_month_follow_canary_time() -> None:
 def test_calibration_matches_official_monthly_totals_and_keeps_shape() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 1.0, 2.0)
     raw.central.iloc[:10] = 5.0
-    calibrated = calibrate_to_monthly(raw, pd.Series({"2025-01": 3000.0}), unbounded(raw))
+    calibrated = calibrate_central(raw, pd.Series({"2025-01": 3000.0}), unbounded(raw))
     series = calibrated.calibrated.central
     assert series.sum() == pytest.approx(3000.0)
     assert series.iloc[0] / series.iloc[-1] == pytest.approx(5.0)
@@ -111,7 +119,7 @@ def test_binding_caps_move_excess_to_other_hours_of_the_month() -> None:
     raw.central.iloc[:10] = 5.0
     headroom = pd.Series(4.0, index=raw.central.index)
     headroom.iloc[:10] = 5.0
-    calibrated = calibrate_to_monthly(raw, pd.Series({"2025-01": 2500.0}), headroom)
+    calibrated = calibrate_central(raw, pd.Series({"2025-01": 2500.0}), headroom)
     series = calibrated.calibrated.central
     factors = calibrated.factors.loc["2025-01"]
     assert (series <= headroom + TOLERANCE).all()
@@ -124,7 +132,7 @@ def test_binding_caps_move_excess_to_other_hours_of_the_month() -> None:
 def test_month_that_cannot_fit_reports_annualised_residual() -> None:
     raw = band_over("2025-01-01", 372, 0.0, 1.0, 2.0)
     headroom = pd.Series(1.0, index=raw.central.index)
-    calibrated = calibrate_to_monthly(raw, pd.Series({"2025-01": 1000.0}), headroom)
+    calibrated = calibrate_central(raw, pd.Series({"2025-01": 1000.0}), headroom)
     factors = calibrated.factors.loc["2025-01"]
     assert factors["placed_mwh"] == pytest.approx(744.0)
     assert factors["residual_mwh"] == pytest.approx(256.0)
@@ -133,7 +141,7 @@ def test_month_that_cannot_fit_reports_annualised_residual() -> None:
 
 def test_partial_month_is_annualised_before_scaling() -> None:
     raw = band_over("2025-01-01", 372, 0.0, 1.0, 2.0)
-    calibrated = calibrate_to_monthly(raw, pd.Series({"2025-01": 744.0}), unbounded(raw))
+    calibrated = calibrate_central(raw, pd.Series({"2025-01": 744.0}), unbounded(raw))
     assert calibrated.factors.loc["2025-01", "factor"] == pytest.approx(1.0)
     assert calibrated.calibrated.central.sum() == pytest.approx(372.0)
 
@@ -141,12 +149,12 @@ def test_partial_month_is_annualised_before_scaling() -> None:
 def test_missing_headroom_raises() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 1.0, 2.0)
     with pytest.raises(CoverageError, match="headroom"):
-        calibrate_to_monthly(raw, pd.Series({"2025-01": 10.0}), unbounded(raw).iloc[:-1])
+        calibrate_central(raw, pd.Series({"2025-01": 10.0}), unbounded(raw).iloc[:-1])
 
 
 def test_zero_central_month_falls_back_to_high_shape() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 0.0, 2.0)
-    calibrated = calibrate_to_monthly(raw, pd.Series({"2025-01": 744.0}), unbounded(raw))
+    calibrated = calibrate_central(raw, pd.Series({"2025-01": 744.0}), unbounded(raw))
     assert calibrated.factors.loc["2025-01", "shape"] == "high"
     assert calibrated.calibrated.central.sum() == pytest.approx(744.0)
 
@@ -154,13 +162,13 @@ def test_zero_central_month_falls_back_to_high_shape() -> None:
 def test_month_without_any_shape_raises() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 0.0, 0.0)
     with pytest.raises(CalibrationError):
-        calibrate_to_monthly(raw, pd.Series({"2025-01": 10.0}), unbounded(raw))
+        calibrate_central(raw, pd.Series({"2025-01": 10.0}), unbounded(raw))
 
 
 def test_nearly_zero_central_shape_falls_back_to_high() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 0.0, 2.0)
     raw.central.iloc[:3] = 1.0
-    calibrated = calibrate_to_monthly(raw, pd.Series({"2025-01": 744.0}), unbounded(raw))
+    calibrated = calibrate_central(raw, pd.Series({"2025-01": 744.0}), unbounded(raw))
     assert calibrated.factors.loc["2025-01", "shape"] == "high"
     assert calibrated.calibrated.central.max() == pytest.approx(1.0)
 
@@ -168,9 +176,8 @@ def test_nearly_zero_central_shape_falls_back_to_high() -> None:
 def test_guard_sensitivity_switches_shape_only_below_needed_factor() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 0.0, 2.0)
     raw.central.iloc[:3] = 1.0
-    table = guard_sensitivity(
-        raw, pd.Series({"2025-01": 744.0}), unbounded(raw), (10.0, float("inf"))
-    )
+    inputs = shape_inputs(raw, pd.Series({"2025-01": 744.0}))
+    table = guard_sensitivity(inputs, unbounded(raw), (10.0, float("inf")))
     assert table.loc[10.0, "months_high_shape"] == 1
     assert table.loc[float("inf"), "months_high_shape"] == 0
     assert table.loc[float("inf"), "hours_with_curtailment"] == 3
@@ -179,7 +186,7 @@ def test_guard_sensitivity_switches_shape_only_below_needed_factor() -> None:
 
 def test_monthly_and_annual_comparison_hand_computed() -> None:
     raw = band_over("2025-01-01", 744, 0.0, 1000.0, 3000.0)
-    calibration = calibrate_to_monthly(raw, pd.Series({"2025-01": 1_488_000.0}), unbounded(raw))
+    calibration = calibrate_central(raw, pd.Series({"2025-01": 1_488_000.0}), unbounded(raw))
     observed = pd.DataFrame(0.0, index=raw.central.index, columns=list(col.POWER_COLUMNS))
     observed[col.WIND] = 2000.0
     official = pd.DataFrame(
@@ -204,7 +211,7 @@ def test_monthly_and_annual_comparison_hand_computed() -> None:
 def test_press_row_only_in_its_year() -> None:
     raw = band_over("2025-12-01", 31 * 24 + 31 * 24, 0.0, 1.0, 2.0)
     official_mwh = pd.Series({"2025-12": 744.0, "2026-01": 744.0})
-    calibration = calibrate_to_monthly(raw, official_mwh, unbounded(raw))
+    calibration = calibrate_central(raw, official_mwh, unbounded(raw))
     observed = pd.DataFrame(1.0, index=raw.central.index, columns=list(col.POWER_COLUMNS))
     official = pd.DataFrame(
         {"rtt_mwh": 0.0, "balance_mwh": official_mwh, "total_mwh": official_mwh}

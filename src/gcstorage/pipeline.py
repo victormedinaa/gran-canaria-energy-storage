@@ -1,7 +1,7 @@
 """Composition root: builds sources from a config and runs the curtailment estimate."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -10,13 +10,7 @@ from typing import Final
 import pandas as pd
 
 from gcstorage.cache import RawCache
-from gcstorage.calibration import (
-    MAX_SHAPE_FACTOR,
-    MonthlyCalibratedCurtailment,
-    calibrate_to_monthly,
-    guard_sensitivity,
-    renewable_headroom,
-)
+from gcstorage.calibration import MonthlyCalibratedCurtailment, renewable_headroom
 from gcstorage.capacity import (
     CapacitySource,
     ObservedFloorCapacity,
@@ -46,6 +40,15 @@ from gcstorage.official_comparison import (
     security_rule_diagnostics,
 )
 from gcstorage.provenance import write_run_metadata
+from gcstorage.shapes import (
+    MAX_SHAPE_FACTOR,
+    SHAPE_NAMES,
+    ShapeInputs,
+    build_shape,
+    calibrate_shape,
+    guard_sensitivity,
+    shape_summary,
+)
 from gcstorage.sources import (
     CachedSource,
     GenerationSource,
@@ -155,10 +158,21 @@ def select_curtailment_input(
     """
     if config.curtailment_input == "raw_estimate":
         return estimate
-    official = load_official(config)
-    return calibrate_to_monthly(
-        estimate.estimate, official["total_mwh"], renewable_headroom(inputs)
-    )
+    shape = build_shape(config.calibration_shape, config.curtailment.central_margin_mw)
+    shaped = shape_inputs(config, estimate, inputs, load_official(config))
+    return calibrate_shape(shape, shaped, renewable_headroom(inputs))
+
+
+def shape_inputs(
+    config: RunConfig,
+    estimate: EstimatedCurtailment,
+    inputs: EstimationInputs,
+    official: pd.DataFrame,
+) -> ShapeInputs:
+    """Collect what the hourly shapes need from one run."""
+    settings = config.curtailment
+    floor = thermal_floor(inputs.thermal, settings.floor_quantile, settings.floor_period)
+    return ShapeInputs(estimate.estimate, official["total_mwh"], inputs.observed, floor)
 
 
 def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
@@ -202,6 +216,7 @@ class OfficialComparison:
     monthly: pd.DataFrame
     annual: pd.DataFrame
     calibration: MonthlyCalibratedCurtailment
+    shapes: Mapping[str, MonthlyCalibratedCurtailment]
     guard_sensitivity: pd.DataFrame
     diagnostics: pd.DataFrame
     correlations: pd.Series
@@ -220,21 +235,27 @@ def run_official_comparison(
 ) -> OfficialComparison:
     """Estimate, compare with e·sios monthly curtailment, calibrate under caps and write.
 
-    The calibrated series uses ``MAX_SHAPE_FACTOR``; ``SENSITIVITY_GUARDS`` are reported
-    alongside.
+    Every shape in ``SHAPE_NAMES`` is calibrated; the configured one drives the comparison
+    tables. The central shape's guard is also run at ``SENSITIVITY_GUARDS``.
     """
     run = run_curtailment(config)
     official = load_official(config)
     raw = run.estimate.estimate
     headroom = renewable_headroom(run.inputs)
-    calibration = calibrate_to_monthly(raw, official["total_mwh"], headroom)
+    shaped = shape_inputs(config, run.estimate, run.inputs, official)
+    margin = config.curtailment.central_margin_mw
+    shapes: dict[str, MonthlyCalibratedCurtailment] = {
+        name: calibrate_shape(build_shape(name, margin), shaped, headroom) for name in SHAPE_NAMES
+    }
+    calibration = shapes[config.calibration_shape]
     monthly = monthly_comparison(raw, calibration, run.inputs.observed, official)
     diagnostics = security_rule_diagnostics(run.inputs, config.curtailment, official)
     result = OfficialComparison(
         monthly,
         annual_comparison(monthly, config.reference),
         calibration,
-        guard_sensitivity(raw, official["total_mwh"], headroom, SENSITIVITY_GUARDS),
+        shapes,
+        guard_sensitivity(shaped, headroom, SENSITIVITY_GUARDS),
         diagnostics,
         rank_correlations(diagnostics),
         capacity_plausibility(run.inputs, calibration.calibrated),
@@ -262,14 +283,27 @@ def _write_comparison(
     result.correlations.rename("spearman_with_official").to_csv(
         out / "security_rule_correlations.csv", float_format="%.4f"
     )
-    conditions = hourly_conditions(
-        run.inputs.observed,
-        result.calibration,
-        config.curtailment.floor_quantile,
-        config.curtailment.floor_period,
-    )
-    conditions.to_frame().to_csv(out / "calibrated_hourly.csv.gz", float_format="%.3f")
+    shape_summary(result.shapes).to_csv(out / "shape_summary.csv", float_format="%.4f")
+    for name, calibration in result.shapes.items():
+        conditions = hourly_conditions(
+            run.inputs.observed,
+            calibration,
+            config.curtailment.floor_quantile,
+            config.curtailment.floor_period,
+        )
+        file_name = calibrated_hourly_file(name, config.calibration_shape)
+        conditions.to_frame().to_csv(out / file_name, float_format="%.3f")
     write_run_metadata(out, config)
+
+
+def calibrated_hourly_file(shape: str, configured: str) -> str:
+    """Return the file name of a shape's calibrated hourly conditions.
+
+    The configured shape keeps the plain name ``calibrated_hourly.csv.gz``.
+    """
+    return (
+        "calibrated_hourly.csv.gz" if shape == configured else f"calibrated_hourly_{shape}.csv.gz"
+    )
 
 
 def load_native(source: CachedSource, days: Sequence[date]) -> pd.DataFrame:
