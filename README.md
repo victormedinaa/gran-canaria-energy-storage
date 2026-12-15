@@ -389,8 +389,9 @@ service to simulate pumped storage on El Hierro, with rule-based dispatch.
   | 20 | 2 | 214.9 | 0.0 | 78 | 2,221 |
   | none | 0 | 179.3 | 35.6 | 77 | 1,846 |
 
-  Without a guard, September and October keep a near-zero central shape and 35.6 GWh
-  fits nowhere. Between 10 and 20 nothing changes.
+  Without a guard, September and October keep a near-zero central shape whose few
+  hours all reach their cap, and 35.6 GWh stays unplaced. Between 10 and 20 nothing
+  changes.
 - Official monthly curtailment starts in January 2025. For 2019 to 2024 only the raw
   estimate exists; it recovers about a quarter of the official 2025 total, so I report
   those years as lower bounds and do not extrapolate the calibration to them.
