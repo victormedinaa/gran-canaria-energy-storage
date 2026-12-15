@@ -9,8 +9,10 @@ from gcstorage import columns as col
 from gcstorage.cache import RawCache
 from gcstorage.errors import HttpFetchError, MissingCredentialError
 from gcstorage.esios import GRAN_CANARIA_GEO_ID, INDICATORS, EsiosSource, parse_indicator_body
+from gcstorage.http import RetryPolicy
 from gcstorage.secrets import SecretToken
 from gcstorage.sources import build_generation_source
+from gcstorage.visiona import VisionaSource
 from tests.helpers import instant_http
 
 TOKEN = "s3cr3t-token-value-0123456789"
@@ -56,8 +58,11 @@ def test_build_esios_source_reads_token_from_environment(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("ESIOS_TOKEN", TOKEN)
-    source = build_generation_source("esios", tmp_path, policy=None)
-    assert isinstance(source, EsiosSource)
+    source = build_generation_source(
+        [("visiona", date(2019, 1, 1)), ("esios", date(2025, 1, 1))], tmp_path, RetryPolicy()
+    )
+    assert isinstance(source.route_for(date(2025, 6, 1)), EsiosSource)
+    assert isinstance(source.route_for(date(2024, 12, 31)), VisionaSource)
 
 
 def test_parse_keeps_only_requested_geo_and_rejects_text_values() -> None:

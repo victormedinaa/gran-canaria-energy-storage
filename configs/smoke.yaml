@@ -1,7 +1,8 @@
 name: smoke
 output_dir: results/smoke
 data:
-  source: visiona
+  sources:
+    - {name: visiona, start: 2024-01-01}
   cache_dir: data/sample
   start: 2024-06-01
   end: 2024-06-07

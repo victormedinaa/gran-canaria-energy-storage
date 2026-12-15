@@ -1,7 +1,8 @@
 name: sampled_2025
 output_dir: results/curtailment_2025_sampled
 data:
-  source: visiona
+  sources:
+    - {name: visiona, start: 2024-01-01}
   cache_dir: data/cache
   start: 2025-01-01
   end: 2025-12-10

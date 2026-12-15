@@ -22,7 +22,7 @@ from gcstorage.download import day_range
 from gcstorage.figures import plot_curtailment_window
 from gcstorage.hourly import deduplicate, local_dates, to_hourly
 from gcstorage.provenance import write_run_metadata
-from gcstorage.sources import GenerationSource, build_generation_source
+from gcstorage.sources import GenerationSource, SourceName, build_generation_source
 from gcstorage.summary import compare_with_reference, period_totals
 from gcstorage.weather import SHORTWAVE, WIND_SPEED, Era5Archive, Site
 
@@ -57,6 +57,11 @@ def weather_window(start: date, end: date) -> tuple[date, date]:
     return start - timedelta(days=1), end
 
 
+def source_routes(data: DataConfig) -> list[tuple[SourceName, date]]:
+    """Return the configured ``(name, start)`` source routes."""
+    return [(route.name, route.start) for route in data.sources]
+
+
 def to_sites(configs: Sequence[SiteConfig]) -> list[Site]:
     """Convert site configs into domain values."""
     return [Site(c.name, c.latitude, c.longitude) for c in configs]
@@ -85,7 +90,7 @@ def days_of(data: DataConfig) -> list[date]:
 def run_curtailment(config: RunConfig) -> CurtailmentRun:
     """Estimate curtailment for the configured window and write every output file."""
     cache = RawCache(config.data.cache_dir)
-    source = build_generation_source(config.data.source, config.data.cache_dir)
+    source = build_generation_source(source_routes(config.data), config.data.cache_dir)
     observed = load_hourly(source, days_of(config.data))
     weather = load_weather(config.data, Era5Archive(cache))
     capacity = build_capacity(config.capacity).hourly(observed.dropna())

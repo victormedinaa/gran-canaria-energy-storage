@@ -20,6 +20,7 @@ from gcstorage.http import RetryPolicy
 from gcstorage.pipeline import (
     load_hourly,
     run_curtailment,
+    source_routes,
     to_sites,
     weather_window,
     write_window_figure,
@@ -160,7 +161,7 @@ def _download(args: argparse.Namespace) -> None:
     end = args.end or config.data.end
     policy = RetryPolicy(min_interval_s=args.min_interval)
     if args.only in ("all", "generation"):
-        source = build_generation_source(config.data.source, config.data.cache_dir, policy)
+        source = build_generation_source(source_routes(config.data), config.data.cache_dir, policy)
         report = download_days(source, day_range(start, end, args.stride))
         logger.info(
             "generation: %d fetched, %d already cached, %d invalid, %d failed",
@@ -197,7 +198,7 @@ def _reconcile(args: argparse.Namespace) -> None:
     if args.year not in references:
         raise GcStorageError(f"no reference figures for {args.year} in {args.references}")
     last = args.end or date(args.year, 12, 31)
-    source = build_generation_source(config.data.source, config.data.cache_dir)
+    source = build_generation_source(source_routes(config.data), config.data.cache_dir)
     hourly = load_hourly(source, day_range(date(args.year, 1, 1), last, args.stride))
     table = reconcile_year(hourly, references[args.year])
     args.output_dir.mkdir(parents=True, exist_ok=True)

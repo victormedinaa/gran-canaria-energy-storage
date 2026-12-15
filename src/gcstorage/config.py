@@ -2,7 +2,7 @@
 
 from datetime import date
 from pathlib import Path
-from typing import Literal, Self
+from typing import Final, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -24,14 +24,27 @@ class SiteConfig(Frozen):
     longitude: float = Field(ge=-16.0, le=-15.0)
 
 
+class SourceRouteConfig(Frozen):
+    """A generation source used from ``start`` until the next route begins."""
+
+    name: Literal["visiona", "esios"]
+    start: date
+
+
+DEFAULT_ROUTES: Final = (SourceRouteConfig(name="visiona", start=date(2010, 1, 1)),)
+
+
 class DataConfig(Frozen):
     """Where observations and weather come from and which days to use.
+
+    ``sources`` routes each local day to the generation source whose ``start`` is the
+    latest one not after that day.
 
     With ``stride`` above one only every ``stride``-th local day is read, which gives an
     evenly spread sample of the window when the full download is not available.
     """
 
-    source: Literal["visiona", "esios"] = "visiona"
+    sources: tuple[SourceRouteConfig, ...] = DEFAULT_ROUTES
     cache_dir: Path = Path("data/cache")
     start: date
     end: date
@@ -43,6 +56,11 @@ class DataConfig(Frozen):
     def _ordered(self) -> Self:
         if self.end < self.start:
             raise ValueError("data.end is before data.start")
+        starts = [route.start for route in self.sources]
+        if not starts or starts != sorted(set(starts)):
+            raise ValueError("data.sources must be non-empty with strictly increasing starts")
+        if starts[0] > self.start:
+            raise ValueError("the first source route must start on or before data.start")
         return self
 
 
