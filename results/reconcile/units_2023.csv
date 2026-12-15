@@ -1,0 +1,8 @@
+quantity,kind,sampled,reference,ratio,standard_error,days_sampled
+total_generation,gwh,3382.9034,3326.0000,1.0171,22.9454,92
+steam_turbine,gwh,609.9753,612.0000,0.9967,17.4877,92
+diesel_engine,gwh,122.6458,110.0000,1.1150,10.2796,92
+gas_turbine,gwh,42.9216,39.2000,1.0949,8.5227,92
+combined_cycle,gwh,1824.2099,1800.0000,1.0134,41.4795,92
+wind,gwh,641.9249,634.0000,1.0125,50.2024,92
+solar_pv,gwh,141.2260,130.0000,1.0864,4.5440,92

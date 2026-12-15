@@ -1,0 +1,8 @@
+quantity,kind,sampled,reference,ratio,standard_error,days_sampled
+demand,gwh,3434.5068,3383.2000,1.0152,25.3131,86
+wind,share,0.2129,0.1990,1.0697,,86
+solar_pv,share,0.0609,0.0590,1.0330,,86
+diesel_engine,share,0.0259,0.0250,1.0369,,86
+gas_turbine,share,0.0171,0.0160,1.0691,,86
+steam_turbine,share,0.1711,0.1720,0.9948,,86
+combined_cycle,share,0.5121,0.5260,0.9735,,86
