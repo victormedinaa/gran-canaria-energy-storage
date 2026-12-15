@@ -6,7 +6,8 @@ por restricciones técnicas en tiempo real RTT SNP"), 2201 ("... Balance SNP") a
 retrieved 2026-12-15 through the e·sios API (https://api.esios.ree.es). Values as
 published, read as MWh. Months are Europe/Madrid calendar months as e·sios labels them.
 
-Written from the local cache by `uv run gcstorage official-series`.
+`monthly_mwh.csv` and `annual_mwh.csv` (yearly sums and the share booked as balance)
+are written from the local cache by `uv run gcstorage official-series`.
 
 Reused for academic, informational and non-commercial purposes under REE's legal notice
 (https://www.ree.es/en/legal-notice-privacy-policy, section 5.1), with REE named as the

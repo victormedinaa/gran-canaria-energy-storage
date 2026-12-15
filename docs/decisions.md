@@ -17,7 +17,8 @@ valid day; 2025-12-11 onward returns `curva GCANARIA5M no valida`. Requests are 
 one per second (observed latency 0.1 to 0.4 s), retried with exponential backoff on
 429, 5xx and transport errors, and cached with a SHA-256 sidecar per file.
 
-Consequence: the analysis window is 2019-01-01 to 2025-12-10. The e·sios source
+Consequence: visiona covers 2019-01-01 to 2025-12-10 and now serves only the context
+years (section 16). The e·sios source
 (`EsiosSource`, same `GenerationSource` interface) can extend it; the catalogue lists
 Gran Canaria (geo_id 8795) in real-time indicators 1740 (demand) and 1743 to 1749
 (generation by technology), at 5-minute steps (10-minute in 2019) and still served for
@@ -170,12 +171,17 @@ data are grouped by Canary local month to match.
 
 Consequence: the 2025 e·sios months were downloaded before the earlier request start,
 so the first local hour of each month is missing from the cache (the 80 % coverage rule
-drops it; 8,733 of 8,760 hours remain). A fresh download has no gap.
+drops it; 8,733 of 8,760 hours remain). The cache key now carries a `lead2h` segment,
+so those months are fetched again instead of being reused. Two 2026 months downloaded
+with the new window are complete (June 8,640 samples, October 8,940 including the
+repeated hour). In a manual check their PV-weighted mean time is 13.08 h and 12.80 h
+UTC, against mid-month solar noon at 15.45° W of about 13.04 h and 12.79 h: the one-hour
+correction still holds in 2026.
 
 ## 12. e·sios primary from 2025; agreement with the public endpoint
 
-Choice: `data.sources` routes each local day to a source by date; the headline config
-reads visiona for 2019 to 2024 and e·sios from 2025-01-01. `DateRoutedSource` is itself
+Choice: `data.sources` routes each local day to a source by date. The headline config
+reads e·sios from 2025-01-01; the context config reads visiona for 2019 to 2024. `DateRoutedSource` is itself
 a `GenerationSource`, so nothing downstream changed.
 
 Cross-check (`gcstorage crosscheck`, `results/crosscheck/visiona_vs_esios_2025.csv`):
@@ -221,6 +227,10 @@ academic content for information only and not for commercial purposes. The 36 mo
 values are committed in `results/official_2025/official_monthly_mwh.csv` with
 `ATTRIBUTION.md`; the raw 5-minute e·sios responses stay in the ignored cache.
 
+Decided (author, 2026-12-15): REE's legal notice, section 5.1, is accepted as the terms
+for the e·sios values. The monthly series from January 2025 to October 2026 is committed
+in `results/official_erni/` with the same attribution.
+
 ## 14. Comparison with official curtailment, and calibration
 
 Sampling: every 2025 day, from e·sios (`configs/esios_2025.yaml`), 8,733 hours.
@@ -232,7 +242,7 @@ Sampling: every 2025 day, from e·sios (`configs/esios_2025.yaml`), 8,733 hours.
 | Raw estimate, low | 5.8 | 0.6 % | 0.03 |
 | Raw estimate, central | 56.7 | 5.9 % | 0.26 |
 | Raw estimate, high | 188.0 | 17.2 % | 0.87 |
-| Calibrated | 214.9 | 19.2 % | 1.00 |
+| Calibrated, before the cap (commit 1f3963c) | 214.9 | 19.2 % | 1.00 |
 
 The official total lies above the raw range for the year and in 9 of 12 months
 (`monthly_comparison.csv`). With a monthly floor (section 15) the central estimate
@@ -247,11 +257,11 @@ October use the high shape (1.85 and 2.45; on the central shape they would have 
 316 and 121). It is a `CurtailmentSource` and passes the contract test. The calibrated
 band has zero width: monthly totals pin the energy but not its hourly distribution.
 
-Plausibility: observed wind and PV plus calibrated curtailment exceed the rolling-peak
-capacity in 0 % to 8.8 % of hours per month, 17.8 GWh in the year
-(`calibration_plausibility.csv`). Either the effective capacity understates installed
-capacity, which is expected when curtailment caps the observed peaks, or the scaled
-shape is too concentrated.
+Plausibility at commit 1f3963c: observed wind and PV plus calibrated curtailment
+exceeded the rolling-peak capacity in 0 % to 8.8 % of hours per month, 17.8 GWh in the
+year. Either the effective capacity understates installed capacity, which is expected
+when curtailment caps the observed peaks, or the scaled shape is too concentrated.
+Section 17 replaces this calibration with a capped one.
 
 Finding about the method: before calibration the estimator recovers 26 % of official
 curtailment; the high variant 87 %.
@@ -291,3 +301,54 @@ official total every month, so the remaining shortfall cannot be attributed to
 calibration-set contamination from monthly data alone. Whether thermal is held up by a
 synchronous-generation rule, by unit commitment, or by something else cannot be decided
 without hourly curtailment or unit-level dispatch.
+
+## 16. Headline period: January 2025 to October 2026
+
+Context: official monthly curtailment for Gran Canaria (2202, geo 8795) exists from
+January 2025 to October 2026, and the raw estimator recovers about a quarter of the
+official 2025 total.
+
+Options: a 2019 to 2025 headline with the raw estimate for early years; the same with
+the 2025 calibration extrapolated backwards; or only the months with official totals.
+
+Choice (author, 2026-12-15): the headline is January 2025 to October 2026, read from
+e·sios 5-minute generation (`configs/headline.yaml`). 2019 to 2024 are context only
+(`configs/context_2019_2024.yaml`), with the raw estimate labelled a lower bound and no
+extrapolated calibration.
+
+Consequence: every headline hour has an official monthly total behind it. Context years
+cannot be compared with the headline on equal terms.
+
+## 17. Capacity-aware calibration as the default input
+
+Context: the uncapped calibration (section 14) put calibrated curtailment above the
+hour's headroom in up to 8.8 % of a month's hours.
+
+Choice: each hour is capped at its headroom, rolling-peak wind plus PV capacity minus
+observed wind plus PV output, floored at 0 MW. Hours whose share exceeds the cap are
+held at it and the rest of the month's total is spread again over the remaining hours
+in proportion to the same shape, until none exceeds its cap (`fill_under_caps`). Energy
+that fits under no cap is reported as a monthly residual and not placed. Property tests
+check that no hour exceeds its cap, the total is kept when it fits, the residual equals
+the excess when caps bind, and the series is unchanged when no cap binds.
+`curtailment_input: official_calibrated` is the config default; smoke, sampled and
+context configs use `raw_estimate` because they lack official data.
+
+2025 (`results/official_2025/`): calibrated 214.4 GWh, residual 0.5 GWh (all in
+January, where the central shape is non-zero on 54 hours and all reach the cap), 491
+hours capped. With a monthly floor: 214.9 GWh, no residual, 535 hours capped.
+
+Guard: the high shape replaces the central one when the central would need a factor
+above 10. That value is assumed. `guard_sensitivity.csv` reports 5, 10, 20 and no
+guard: 214.9, 214.4, 214.4 and 178.1 GWh placed, with 0.0, 0.5, 0.5 and 36.8 GWh
+residual. Without a guard, September and October cannot be placed.
+
+## 18. Reading of "Balance" in the official indicators
+
+Balance (2201) holds 99.7 % of official 2025 curtailment and 99.8 % of January to
+October 2026 (`results/official_erni/annual_mwh.csv`). REE's methodology note (e·sios
+document 3254) does not define Balance or RTT; it says the energy is the difference
+between actual output and the producible signal during reduction periods the operator
+communicates, broken down by the reduction types of PO SENP 3.7. I have not read that
+procedure. I read Balance as renewable energy in excess of what the system could absorb
+and RTT as network or security restrictions; the README states this as my reading.
