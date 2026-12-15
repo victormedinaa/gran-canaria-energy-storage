@@ -370,7 +370,8 @@ Energético de Canarias 2024 (Gobierno de Canarias, PDF retrieved 2026-12-15, SH
   PDF page 236).
 
 Choice: wind 295.2 MW and PV 119.7 MW, the plants that export all their output. REE's
-feed sees grid injection, and its PV peaks at 119.4 MW in July 2025, matching that
+feed sees grid injection, and its hourly PV peaks at 119.4 MW in July 2025 (a manual
+check of the hourly series), matching that
 figure rather than 191.9 MW. No official island value exists for 2025 or 2026, so the
 2024 values are carried forward (assumed) and raised to the running maximum of observed
 output (`ObservedFloorCapacity`). That floor binds for PV from December 2025 (142.6 MW)
@@ -379,7 +380,7 @@ exceeds 258 MW, so the table value holds.
 
 Consequence (`results/official_headline/calibration_factors.csv`): headline residual
 0.6 GWh, all in May 2026 (604 MWh of 11,474, 5.3 %). With rolling-peak capacity it was
-5.9 GWh: April 2026 1,649 MWh (20.5 %) and May 4,207 MWh (36.7 %), plus January 2025
+5.9 GWh (`calibration_factors.csv` at commit b74e89b): April 2026 1,649 MWh (20.5 %) and May 4,207 MWh (36.7 %), plus January 2025
 537 MWh. April's residual disappears; May's falls from 36.7 % to 5.3 %. 2025 now fits
 entirely. Hours at the cap fall from 491 to 78 in 2025.
 
