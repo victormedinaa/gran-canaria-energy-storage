@@ -34,7 +34,7 @@ def write_run_metadata(output_dir: Path, config: BaseModel) -> Path:
     """Write ``run.json`` with the resolved config and environment.
 
     The estimate uses no random numbers, so no seed is recorded; the hold-out split is by
-    day parity.
+    alternate days.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     record = {
@@ -42,7 +42,7 @@ def write_run_metadata(output_dir: Path, config: BaseModel) -> Path:
         "git_sha": git_sha(Path.cwd()),
         "python": platform.python_version(),
         "packages": {name: _version(name) for name in PACKAGES},
-        "randomness": "none; hold-out split by day-of-year parity",
+        "randomness": "none; hold-out split by alternate days",
         "config": json.loads(config.model_dump_json()),
     }
     path = output_dir / "run.json"

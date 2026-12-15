@@ -12,6 +12,7 @@ from gcstorage.curtailment import (
     EstimatedCurtailment,
     EstimationInputs,
     RecordedCurtailment,
+    alternate_days,
     estimate_curtailment,
     fit_power_curve,
     thermal_floor,
@@ -130,3 +131,9 @@ def test_power_curve_is_non_decreasing_and_bounded(points: list[tuple[float, flo
     values = curve(pd.Series(np.linspace(0.0, 30.0, 61)))
     assert (np.diff(values.to_numpy()) >= -1e-12).all()
     assert values.between(0.0, 1.0).all()
+
+
+def test_alternate_days_split_is_balanced_for_strided_days() -> None:
+    days = pd.DatetimeIndex(["2025-01-01", "2025-01-05", "2025-01-09", "2025-01-13"], tz="UTC")
+    index = pd.DatetimeIndex([d + pd.Timedelta(hours=h) for d in days for h in (0, 12)])
+    assert alternate_days(index).tolist() == [True, True, False, False] * 2

@@ -324,7 +324,10 @@ def estimate_curtailment(
 def holdout_diagnostics(
     inputs: EstimationInputs, unconstrained: pd.Series, settings: CurtailmentConfig
 ) -> pd.DataFrame:
-    """Fit on unconstrained hours of even days, score on unconstrained hours of odd days.
+    """Fit on unconstrained hours of alternate days, score on the days in between.
+
+    Days are numbered in order of appearance, so the split stays balanced when only
+    every n-th day is present.
 
     Returns
     -------
@@ -335,7 +338,7 @@ def holdout_diagnostics(
         curtailment on held-out hours that are, by the criterion, not curtailed.
     """
     index = pd.DatetimeIndex(inputs.observed.index)
-    even_day = pd.Series(index.day_of_year % 2 == 0, index=index)
+    even_day = alternate_days(index)
     central_q = settings.curve_quantiles[1]
     potential = potential_output(inputs, unconstrained & even_day, central_q, settings)
     held_out = unconstrained & ~even_day
@@ -344,6 +347,13 @@ def holdout_diagnostics(
         in_year = pd.Series(index.year == year, index=index)
         rows.append(_score(inputs, potential, held_out & in_year, in_year) | {"year": year})
     return pd.DataFrame(rows).set_index("year")
+
+
+def alternate_days(index: pd.DatetimeIndex) -> pd.Series:
+    """Return True for hours on the 1st, 3rd, 5th, ... distinct UTC date in ``index``."""
+    dates = pd.Series(index.normalize(), index=index)
+    rank = dates.rank(method="dense").astype(int)
+    return rank % 2 == 1
 
 
 def _score(
