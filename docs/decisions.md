@@ -532,7 +532,13 @@ Sources, all opened 2026-12-15:
   Plan*, Memoria, June 2021, CIAGC
   (<https://www.aguasgrancanaria.com/pdfs/Inundaciones/01-ES120_PH_PPP-Memoria.pdf>,
   672 pages; page numbers are the document's own "Pág. N de 672"). This is the proposal
-  the plan approved by Decreto 370/2023 grew from; I have not read the approved text.
+  the plan approved by Decreto 370/2023 grew from. I could not find the approved Memoria
+  online (BOC 2023/191 publishes only the normative annex), so Tabla 117 and the plant
+  pages are cited from the proposal. MITECO's *Informe de seguimiento de Planes
+  Hidrológicos y Recursos Hídricos 2023*, Apéndice 1.17, section 2.3.2, gives for the
+  third-cycle plan 88.10 hm3/yr of desalinated water supplied and 101 hm3/yr of maximum
+  capacity, against the proposal's 85.1 hm3 for 2019; I keep 85.1 and note the 3.5 %
+  gap.
   - Tabla 117, p. 233, "Capacidad de producción de agua desalada para consumo humano.
     Fuente: CIAGC": 13 plants, 255,100 m3/day, 93.2 hm3/yr. Rows: La Aldea de San
     Nicolás 5,000; Gáldar-Agaete I 3,000; Gáldar-Agaete II 7,000; Maspalomas Las Burras
@@ -560,7 +566,10 @@ one aggregate shiftable load, not a set of plants.
 Spare capacity, arithmetic on these sources, not results: island 1 - 78.3/104 = 0.25
 (2022); 85.1 hm3 produced in 2019 against 93.2 hm3 of public-supply capacity, 0.09, a low
 estimate because private plants are in the numerator only; CIAGC 43,000 m3/day produced
-against 40,000 m3/day tabulated, none on the 2021 table. I sweep 0 to 0.25 and take 0.10
+against 40,000 m3/day tabulated for urban supply, or 45,000 m3/day with the irrigation
+capacity the plant pages add. The table is from 2021 and the production figure from 2025,
+and they need not cover the same uses, so the sources cannot establish the council's
+spare capacity. I sweep 0 to 0.25 and take 0.10
 as the assumed central value.
 
 ## 28. Shiftable desalination load
@@ -610,7 +619,8 @@ displacement (14.1 GWh) still sits between greedy (13.9) and perfect foresight (
 Swept: spare fraction 0, 0.025, 0.05, 0.10, 0.15, 0.20, 0.25 (section 27); tank 0, 6,
 12, 24 h (assumed; Tabla 116 of the plan, p. 232, gives municipal distribution storage of
 1,094,608 m3, about 5 days of urban supply, but no plant tank volumes); specific energy
-3.76 kWh/m3 (EMALSA's Las Palmas III, iAgua, 31-05-2024, from the study) to 4.1 kWh/m3
+3.76 kWh/m3 (EMALSA's Las Palmas III, "3,76 kWh/m³ actualmente", iAgua, 31-05-2024,
+opened 2026-12-15) to 4.1 kWh/m3
 (49,435 MWh over 33,000 m3/day for a year at the Sureste plant, arithmetic on
 doi:10.3390/jmse11020353), with 3.93 as an assumed midpoint; tank level at 00:00 UTC
 empty, half full and full, with half full assumed central. The tank level runs at
@@ -629,16 +639,21 @@ the other hours (assumed ratio), keeps each day's volume, and holds the other ho
 the power limit when the volume needs it. At 10 % spare capacity that cap binds on weekdays,
 so peak hours run at 0.73 of the other hours in effect. National holidays are not modelled.
 
-The claim that the calendar pushes desalination away from curtailed hours is my
-inference from two sources: the calendar above, and the one plant profile on record
-(Sureste, doi:10.3390/jmse11020353), which "falls during the day" and tracks the price
-of energy. No source states it. The calibrated curtailment does not support it
-(`results/desalination/curtailment_by_local_hour.csv`): weekday peak periods are 26.8 %
-of the hours and hold 13.4 %, 19.7 % and 21.9 % of curtailed energy under the central,
-high and neutral shapes, because curtailment peaks at night (wind) and from 13:00 to
-16:00 local time. Under the tariff baseline the fleet runs on weekdays at its power limit outside
-the peak hours whenever spare capacity is below 3/16, so it cannot raise load on
-night-time curtailment, and it displaces less than the flat baseline.
+The claim that the calendar moves desalination load away from the midday solar surplus
+is my inference from two sources: the calendar above, and the one plant profile on
+record. For the Sureste plant (doi:10.3390/jmse11020353, opened 2026-12-15) the paper
+says "desalination plant energy demand falls during the day" (section 3.2) and that its
+hourly profile shows "a strong correlation with the price of contracted energy" (section
+2.6); it also describes the plant as running "under practically constant operating
+conditions throughout the day" (section 1). No source states the inference itself. On
+the calibrated curtailment (`results/desalination/curtailment_by_local_hour.csv`) it
+holds on weekdays only: 10:00 to 15:00 local time holds 28.5 %, 31.0 % and 35.6 % of
+curtailed energy under the central, high and neutral shapes, weekday 10:00 to 15:00
+12.9 %, 18.5 % and 18.4 %, and the weekends, period 6 all day, the other 40 % to 55 % of
+it. Weekday peak periods, 26.8 % of the hours, hold 13.4 %, 19.7 % and 21.9 %. Under the
+tariff baseline the fleet runs on weekdays at its power limit outside the peak hours
+whenever spare capacity is below 3/16, so it cannot raise load on off-peak curtailment,
+night included, and it displaces less than the flat baseline.
 
 ## 31. Chira and desalination on the same curtailment
 

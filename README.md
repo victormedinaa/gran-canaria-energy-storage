@@ -307,10 +307,12 @@ With no tank every value is 0.00. The benefit falls in proportion to spare capac
 only reaches zero at zero; it does not have a threshold below which it collapses. A
 drought year in which the plants run flat out removes it entirely. The tank's size
 matters only above 10 % spare capacity, and 12 hours of production already hold
-everything a day needs; the level it starts each day at matters at 10 % too (below). On
-the 2021 plan's table the council's four plants have 40,000 m3/day of capacity against
-the 43,000 m3/day the Cabildo reports producing, so on those figures they have no spare
-capacity at all (`docs/decisions.md` section 27).
+everything a day needs; the level it starts each day at matters at 10 % too (below). The
+sources cannot establish the council plants' spare capacity. The 2021 proposal's table
+lists 40,000 m3/day of urban-supply capacity at their four sites, its plant pages add
+irrigation capacity for 45,000 m3/day in all, and the Cabildo reports 43,000 m3/day
+produced in 2025; the table and the 2025 figure are four years apart and need not cover
+the same uses (`docs/decisions.md` section 27).
 
 ![Figure 2: thermal energy displaced against spare-capacity fraction](docs/figures/desalination_spare_capacity.png)
 
@@ -332,22 +334,25 @@ halves the benefit, because the curtailment that comes just after the reset find
 load with no room to rise. An empty tank costs 0.56 GWh. This spread sets the lower end
 of every range in the table above.
 
-**The tariff calendar does not keep desalination away from most curtailment.** The
-Canary network-tariff calendar (BOE-A-2020-1066 art. 7) makes 10:00 to 15:00 and 18:00
-to 22:00 on weekdays the dearest hours, and the one plant profile on record falls during
-the day. I expected that to push load away from curtailed hours. That expectation is my
-inference from those two sources, and the data do not support it: weekday peak periods
-are 26.8 % of the hours but hold 13.4 % of curtailed energy under the central shape and
-19.7 % and 21.9 % under the other two (`results/desalination/curtailment_by_local_hour.csv`).
-Summing that file's hourly means, 49 % and 43 % of curtailed energy falls between 00:00
-and 08:00 local time under the central and high shapes. Under the neutral shape only
-21 % does and 60 % falls between 10:00 and 18:00, but the peak periods leave out 15:00
-to 18:00 and weekends. A tariff-shaped baseline, with weekday peak hours set at half the
-load of the others, displaces less than a flat one under perfect foresight: 11.8 GWh
-(7.9 to 23.3) for the island and 2.29 GWh for the council plants. At 10 % spare capacity
-the power limit caps the other weekday hours, so peak hours run at 0.73 of them in
-effect and the fleet has no spare power left in weekday off-peak hours, which include
-the night.
+**The tariff calendar keeps desalination away from weekday midday curtailment, but a
+large part of midday curtailment falls at weekends.** The Canary network-tariff calendar
+(BOE-A-2020-1066 art. 7) makes 10:00 to 15:00 and 18:00 to 22:00 on weekdays the dearest
+hours, and the one plant profile on record, the Sureste plant's, falls during the day
+and tracks the price of energy (Montesdeoca-Martínez and Velázquez-Medina 2023, sections
+2.6 and 3.2). From those two sources I inferred that the tariff moves load away from the
+midday solar surplus. On weekdays it does, but Saturdays and Sundays, two days in seven
+and the cheapest period all day, hold 40 % to 55 % of that surplus
+(`results/desalination/curtailment_by_local_hour.csv`): 10:00 to 15:00 local time holds
+28.5 %, 31.0 % and 35.6 % of curtailed energy under the central, high and neutral
+shapes, and weekdays 12.9 %, 18.5 % and 18.4 %. All weekday peak periods together are
+26.8 % of the hours and hold 13.4 %, 19.7 % and 21.9 %. Night matters more under two of
+the shapes: 00:00 to 08:00 holds 48.7 % and 43.4 % of curtailed energy under the central
+and high shapes and 20.9 % under the neutral one. A tariff-shaped baseline, with weekday
+peak hours set at half the load of the others, displaces less than a flat one under
+perfect foresight: 11.8 GWh (7.9 to 23.3) for the island and 2.29 GWh for the council
+plants. At 10 % spare capacity the power limit caps the other weekday hours, so peak
+hours run at 0.73 of them in effect and the fleet has no spare power left in weekday
+off-peak hours, which include the night.
 
 ## The lever the Cabildo controls versus storage it does not
 
@@ -465,7 +470,7 @@ uv run gcstorage chira-forecasts
 # Desalination rescheduling, scenario study, on the same inputs as Chira
 # 504 runs and Figure 2, about 3 min 20 s on a laptop CPU
 uv run gcstorage desalination
-# Chira and desalination in both orders and jointly, 84 pairs, about 2 min 10 s
+# Chira and desalination in both orders and jointly, 84 pairs, 2 to 3 min
 uv run gcstorage desalination-combined
 ```
 
@@ -614,7 +619,9 @@ the island's curtailment, hour by hour.
   just after it. The reset level therefore decides how much of that curtailment the load
   can take: from 7.65 GWh with a full tank to 14.43 GWh half full for the island under
   perfect foresight. A real tank carries its level across days, which this model cannot
-  represent. The island volume is 2019 production from the plan.
+  represent. The island volume is 2019 production from the plan's June 2021 proposal; I
+  could not check the text approved by Decreto 370/2023, and MITECO's 2023 monitoring
+  report gives 88.10 hm3/yr of desalinated supply for the third-cycle plan, 3.5 % more.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
 
@@ -682,11 +689,12 @@ what the committed rule stores, so the committed policy pumps on realised curtai
 and plans only generation. That variant came from a development run and is not kept as
 a results file; `docs/decisions.md` section 23 gives its numbers.
 
-A tariff-shaped desalination baseline was meant to show the current price signal
-pushing load away from curtailment. It does the opposite on these data: weekday peak
-periods hold only 13.4 % to 21.9 % of curtailed energy in 26.8 % of the hours, and the
-tariff baseline displaces less than a flat one (11.8 against 14.4 GWh for the island
-fleet), because it spends the night-time spare power that wind curtailment needs
+A tariff-shaped desalination baseline was meant to show the current price signal pushing
+load away from the midday solar surplus. It does so on weekdays, but weekday 10:00 to
+15:00 holds only 12.9 % to 18.5 % of curtailed energy, against 28.5 % to 35.6 % for
+those hours on all days, and the tariff baseline displaces less than a flat one (11.8
+against 14.4 GWh for the island fleet), because it fills the weekday off-peak hours,
+night included, up to the power limit
 (`results/desalination/curtailment_by_local_hour.csv`).
 
 The rolling desalination plan lowers load ahead of forecast curtailment and has to
@@ -722,6 +730,9 @@ hourly curtailment or unit-level data exist.
   retrieved 2026-12-15.
 - BOE-A-2020-1066, art. 7, consolidated text of 05-02-2025, for the Canary tariff
   periods; retrieved 2026-12-15.
+- MITECO, Informe de seguimiento de Planes Hidrológicos y Recursos Hídricos 2023,
+  Apéndice 1.17, Gran Canaria, section 2.3.2; retrieved 2026-12-15.
+- EMALSA, iAgua, 31-05-2024: Las Palmas III at 3.76 kWh/m3; retrieved 2026-12-15.
 
 `data/sample/ATTRIBUTION.md` gives the licence terms of the committed sample. The MIT
 licence covers the code only.
@@ -752,6 +763,11 @@ licence covers the code only.
   tercer ciclo, Propuesta de Proyecto de Plan, Memoria](https://www.aguasgrancanaria.com/pdfs/Inundaciones/01-ES120_PH_PPP-Memoria.pdf).
 - [BOE-A-2020-1066](https://www.boe.es/buscar/act.php?id=BOE-A-2020-1066), art. 7
   (periodos horarios), consolidated text of 05-02-2025.
+- EMALSA (31 May 2024), note on iAgua giving Las Palmas III at 3.76 kWh/m3:
+  <https://www.iagua.es/noticias/emalsa/emalsa-decadas-progreso-desalacion-y-reutilizacion-palmas-gran-canaria>.
+- MITECO (2023). Informe de seguimiento de Planes Hidrológicos y Recursos Hídricos,
+  Apéndice 1.17, Demarcación Hidrográfica de Gran Canaria:
+  <https://www.miteco.gob.es/content/dam/miteco/es/agua/temas/planificacion-hidrologica/17-GCA-2023.pdf>.
 - Morales, A. (5 May 2025). [La seguridad hídrica de Gran Canaria](https://www.eldiario.es/canariasahora/opinion/seguridad-hidrica-gran-canaria_132_12270963.html).
   elDiario.es; and [Seguridad hídrica](https://antoniomoralesgc.com/seguridad-hidrica/)
   (11 April 2022).
