@@ -1,0 +1,31 @@
+name: sampled_2025
+output_dir: results/curtailment_2025_sampled
+data:
+  source: visiona
+  cache_dir: data/cache
+  start: 2025-01-01
+  end: 2025-12-10
+  stride: 4
+  wind_sites: &sites
+    - {name: era5_east, latitude: 28.00, longitude: -15.40}
+    - {name: era5_southeast, latitude: 27.75, longitude: -15.50}
+  pv_sites: *sites
+capacity:
+  kind: observed_peak
+  window_days: 90
+  quantile: 0.995
+curtailment:
+  floor_quantile: 0.05
+  margins_mw: [20.0, 40.0, 80.0]
+  central_margin_mw: 40.0
+  curve_quantiles: [0.25, 0.5, 0.75]
+  wind_bin_width_ms: 0.5
+  min_bin_hours: 5
+  min_ghi_wm2: 100.0
+reference:
+  year: 2025
+  curtailment_gwh: 215.0
+  share_of_potential: 0.192
+  citation: >-
+    Cabildo de Gran Canaria report on 2025 curtailment, not public; figures as reported by
+    Canarias7 (2026-09-28) and Energias Renovables (2026-09-18)

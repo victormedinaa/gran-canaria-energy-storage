@@ -25,12 +25,17 @@ class SiteConfig(Frozen):
 
 
 class DataConfig(Frozen):
-    """Where observations and weather come from and which days to use."""
+    """Where observations and weather come from and which days to use.
+
+    With ``stride`` above one only every ``stride``-th local day is read, which gives an
+    evenly spread sample of the window when the full download is not available.
+    """
 
     source: Literal["visiona", "esios"] = "visiona"
     cache_dir: Path = Path("data/cache")
     start: date
     end: date
+    stride: int = Field(1, ge=1)
     wind_sites: tuple[SiteConfig, ...]
     pv_sites: tuple[SiteConfig, ...]
 

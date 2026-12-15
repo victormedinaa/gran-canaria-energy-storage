@@ -31,12 +31,12 @@ def test_period_totals_hand_computed() -> None:
 
 @pytest.mark.parametrize(
     ("published", "verdict"),
-    [(0.5, "below"), (3.0, "inside"), (10.0, "above")],
+    [(1.0, "below"), (6.0, "inside"), (10.0, "above")],
 )
 def test_comparison_verdict(published: float, verdict: str) -> None:
     annual = pd.DataFrame(
         {
-            "hours": [8000],
+            "hours": [4380],
             "curtailment_low_gwh": [1.0],
             "curtailment_central_gwh": [2.0],
             "curtailment_high_gwh": [4.0],
@@ -51,7 +51,8 @@ def test_comparison_verdict(published: float, verdict: str) -> None:
     )
     row = compare_with_reference(annual, reference).iloc[0]
     assert verdict in row["verdict"]
-    assert row["central_over_published"] == pytest.approx(2.0 / published)
+    assert row["annualisation_factor"] == pytest.approx(2.0)
+    assert row["central_over_published"] == pytest.approx(4.0 / published)
 
 
 def test_reconcile_annualises_mean_power() -> None:

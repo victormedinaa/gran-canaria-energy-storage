@@ -17,6 +17,7 @@ from gcstorage.curtailment import (
     estimate_curtailment,
     thermal_floor,
 )
+from gcstorage.download import day_range
 from gcstorage.figures import plot_curtailment_window
 from gcstorage.hourly import deduplicate, local_dates, to_hourly
 from gcstorage.provenance import write_run_metadata
@@ -76,8 +77,8 @@ def build_capacity(config: CapacityConfig) -> CapacitySource:
 
 
 def days_of(data: DataConfig) -> list[date]:
-    """Return every local day from ``data.start`` to ``data.end``."""
-    return [data.start + timedelta(days=k) for k in range((data.end - data.start).days + 1)]
+    """Return every ``data.stride``-th local day from ``data.start`` to ``data.end``."""
+    return day_range(data.start, data.end, data.stride)
 
 
 def run_curtailment(config: RunConfig) -> CurtailmentRun:
