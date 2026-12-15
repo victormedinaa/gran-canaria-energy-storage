@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Final
 
+import numpy as np
 import pandas as pd
 
 from gcstorage.chira import (
@@ -27,7 +28,13 @@ from gcstorage.chira import valuations as chira_valuations
 from gcstorage.chira_metrics import MWH_PER_GWH, TOTAL_LABEL
 from gcstorage.combined import ORDERS, joint, pair_totals, shift_first, storage_first
 from gcstorage.config import ChiraConfig, DesalinationConfig, load_chira_config
-from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
+from gcstorage.fleet import (
+    LOCAL_ZONE,
+    BaselineProfile,
+    FleetSpec,
+    SweptFleet,
+    tariff_peak_hours,
+)
 from gcstorage.forecast import Forecaster
 from gcstorage.load_shift import (
     GreedyShift,
@@ -247,9 +254,33 @@ def fleet_table(config: DesalinationConfig) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def curtailment_by_local_hour(limits: Mapping[str, DispatchLimits]) -> pd.DataFrame:
+    """Return per shape the curtailment by Canary local hour and the tariff-peak share.
+
+    Rows are local hours 0 to 23 with mean curtailment in MW, then ``peak_share`` (the
+    share of curtailed energy in weekday tariff-peak hours, see
+    :func:`gcstorage.fleet.tariff_peak_hours`) and ``peak_hours_share`` (the share of
+    hours that are tariff-peak). This is the observed side of the tariff inference.
+    """
+    columns = {}
+    for shape, shape_limits in limits.items():
+        curtailment = shape_limits.absorbable_mw.clip(lower=0.0)
+        local_hour = shape_limits.index.tz_convert(LOCAL_ZONE).hour
+        peak = tariff_peak_hours(shape_limits.index)
+        by_hour = curtailment.groupby(np.asarray(local_hour)).mean()
+        extra = pd.Series(
+            {
+                "peak_share": curtailment[peak].sum() / curtailment.sum(),
+                "peak_hours_share": peak.mean(),
+            }
+        )
+        columns[shape] = pd.concat([by_hour.rename(index=str), extra])
+    return pd.DataFrame(columns).rename_axis("local_hour")
+
+
 def run_desalination(config: DesalinationConfig) -> pd.DataFrame:
     """Run the grid; write ``runs.csv``, ``headline_summary.csv``, ``spare_sweep.csv``
-    and ``fleets.csv``."""
+    and ``fleets.csv`` and ``curtailment_by_local_hour.csv``."""
     chira = load_chira_config(config.chira_config)
     inputs = load_desalination_inputs(chira)
     keys = run_keys(config, chira.shapes)
@@ -267,6 +298,9 @@ def run_desalination(config: DesalinationConfig) -> pd.DataFrame:
         out / SPARE_SWEEP_FILE, index=False, float_format="%.4f"
     )
     fleet_table(config).to_csv(out / "fleets.csv", index=False, float_format="%.4f")
+    curtailment_by_local_hour(inputs.limits).to_csv(
+        out / "curtailment_by_local_hour.csv", float_format="%.4f"
+    )
     write_run_metadata(out, config)
     return summary
 

@@ -8,7 +8,7 @@ from hypothesis import strategies as st
 
 from gcstorage.combined import after_shift, joint, pair_totals, shift_first, storage_first
 from gcstorage.config import load_desalination_config
-from gcstorage.desalination import fleet_table, run_keys
+from gcstorage.desalination import curtailment_by_local_hour, fleet_table, run_keys
 from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
 from gcstorage.forecast import PersistenceClimatology
 from gcstorage.load_shift import GreedyShift, PerfectForesightShift, RollingShift, ShiftPolicy
@@ -138,3 +138,13 @@ def test_fleet_table_matches_hand_computed_sizes() -> None:
     assert island["annual_energy_gwh"] == pytest.approx(233_151 * 4.1 * 365 / 1e6)
     assert island["max_mw"] == pytest.approx(island["mean_mw"] / 0.9)
     assert island["tank_mwh"] == pytest.approx(12 * island["mean_mw"])
+
+
+def test_curtailment_by_local_hour_shares_are_hand_computed() -> None:
+    index = pd.date_range("2025-07-07 08:00", periods=4, freq="1h", tz="UTC")
+    limits = DispatchLimits(pd.Series([2.0, 6.0, 0.0, 0.0], index), pd.Series(0.0, index))
+    table = curtailment_by_local_hour({"central": limits})["central"]
+    assert table["9"] == pytest.approx(2.0)
+    assert table["10"] == pytest.approx(6.0)
+    assert table["peak_share"] == pytest.approx(0.75)
+    assert table["peak_hours_share"] == pytest.approx(0.75)
