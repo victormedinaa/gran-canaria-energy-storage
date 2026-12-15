@@ -1,0 +1,74 @@
+{
+  "written_utc": "2026-12-15T18:08:41+00:00",
+  "git_sha": "f0fd4c4a98cdf0e5d291d49d4d9ad1f88d4e002e",
+  "python": "3.12.3",
+  "packages": {
+    "gcstorage": "0.1.0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "pyarrow": "26.0.1",
+    "pydantic": "2.14.4",
+    "httpx": "0.29.0",
+    "matplotlib": "3.11.2"
+  },
+  "randomness": "none; hold-out split by alternate days",
+  "config": {
+    "name": "chira_headline",
+    "output_dir": "results/chira",
+    "run_config": "configs/headline.yaml",
+    "conditions_dir": "results/official_headline",
+    "storage": {
+      "energy_mwh": [
+        3200.0,
+        3500.0,
+        3600.0
+      ],
+      "central_energy_mwh": 3500.0,
+      "pump_mw": 220.0,
+      "turbine_mw": 200.0,
+      "round_trip_efficiency": [
+        0.7,
+        0.75,
+        0.8
+      ],
+      "central_efficiency": 0.75
+    },
+    "scenarios": [
+      {
+        "name": "headline",
+        "rule": "above_floor",
+        "floor_relaxation_mw": 0.0
+      },
+      {
+        "name": "chira_counts_toward_floor",
+        "rule": "counts_toward_floor",
+        "floor_relaxation_mw": 0.0
+      },
+      {
+        "name": "must_run_relaxed_30mw",
+        "rule": "above_floor",
+        "floor_relaxation_mw": 30.0
+      },
+      {
+        "name": "must_run_relaxed_60mw",
+        "rule": "above_floor",
+        "floor_relaxation_mw": 60.0
+      }
+    ],
+    "shapes": [
+      "central",
+      "high",
+      "neutral"
+    ],
+    "policies": [
+      "greedy",
+      "rolling",
+      "perfect"
+    ],
+    "forecast": {
+      "persistence_weight": 0.5,
+      "climatology_days": 28,
+      "horizon_hours": 48
+    }
+  }
+}
