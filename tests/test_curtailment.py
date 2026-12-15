@@ -5,7 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from gcstorage import columns as col
-from gcstorage.calibration import calibrate_to_monthly
+from gcstorage.calibration import calibrate_to_monthly, renewable_headroom
 from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CurtailmentConfig
 from gcstorage.curtailment import (
@@ -93,7 +93,7 @@ def contract_sources() -> list[CurtailmentSource]:
     estimated = estimate_curtailment(inputs, SETTINGS)
     months = local_month_labels(pd.DatetimeIndex(injected.index))
     official = injected.groupby(months.to_numpy()).sum() * 1.5
-    calibrated = calibrate_to_monthly(estimated.estimate, official)
+    calibrated = calibrate_to_monthly(estimated.estimate, official, renewable_headroom(inputs))
     return [estimated, RecordedCurtailment(injected), calibrated]
 
 

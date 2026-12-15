@@ -1,5 +1,6 @@
 name: sampled_2025
 output_dir: results/curtailment_2025_sampled
+curtailment_input: raw_estimate
 data:
   sources:
     - {name: visiona, start: 2024-01-01}

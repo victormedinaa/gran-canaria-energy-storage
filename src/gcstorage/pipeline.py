@@ -5,23 +5,31 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Final
 
 import pandas as pd
 
 from gcstorage.cache import RawCache
-from gcstorage.calibration import MonthlyCalibratedCurtailment, calibrate_to_monthly
+from gcstorage.calibration import (
+    MAX_SHAPE_FACTOR,
+    MonthlyCalibratedCurtailment,
+    calibrate_to_monthly,
+    guard_sensitivity,
+    renewable_headroom,
+)
 from gcstorage.capacity import CapacitySource, ObservedPeakCapacity, TabulatedCapacity
 from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CapacityConfig, DataConfig, RunConfig, SiteConfig
 from gcstorage.crosscheck import compare_sources
 from gcstorage.curtailment import (
+    CurtailmentSource,
     EstimatedCurtailment,
     EstimationInputs,
     estimate_curtailment,
     thermal_floor,
 )
 from gcstorage.download import day_range
-from gcstorage.errors import GcStorageError, MissingCacheError
+from gcstorage.errors import MissingCacheError
 from gcstorage.figures import plot_curtailment_window, plot_official_comparison
 from gcstorage.hourly import deduplicate, local_dates, to_hourly
 from gcstorage.official import OfficialCurtailmentArchive
@@ -45,13 +53,16 @@ from gcstorage.weather import SHORTWAVE, WIND_SPEED, Era5Archive, Site
 
 logger = logging.getLogger(__name__)
 
+SENSITIVITY_GUARDS: Final = (5.0, MAX_SHAPE_FACTOR, 20.0, float("inf"))
+
 
 @dataclass(frozen=True)
 class CurtailmentRun:
-    """Everything a curtailment run produced."""
+    """Everything a curtailment run produced; ``source`` is the configured input."""
 
     inputs: EstimationInputs
     estimate: EstimatedCurtailment
+    source: CurtailmentSource
     annual: pd.DataFrame
     monthly: pd.DataFrame
     comparison: pd.DataFrame | None
@@ -113,14 +124,33 @@ def run_curtailment(config: RunConfig) -> CurtailmentRun:
     capacity = build_capacity(config.capacity).hourly(observed.dropna())
     inputs = EstimationInputs.aligned(observed, weather, capacity)
     estimate = estimate_curtailment(inputs, config.curtailment)
+    curtailment = select_curtailment_input(config, estimate, inputs)
     annual = period_totals(estimate.estimate, inputs.observed, "year")
     monthly = period_totals(estimate.estimate, inputs.observed, "month")
     comparison = None
     if config.reference is not None and config.reference.year in annual.index:
         comparison = compare_with_reference(annual, config.reference)
-    run = CurtailmentRun(inputs, estimate, annual, monthly, comparison)
+    run = CurtailmentRun(inputs, estimate, curtailment, annual, monthly, comparison)
     write_outputs(run, config)
     return run
+
+
+def select_curtailment_input(
+    config: RunConfig, estimate: EstimatedCurtailment, inputs: EstimationInputs
+) -> CurtailmentSource:
+    """Return the curtailment source named by ``config.curtailment_input``.
+
+    Raises
+    ------
+    MissingCacheError
+        If the calibrated input is chosen and official data is not cached.
+    """
+    if config.curtailment_input == "raw_estimate":
+        return estimate
+    official = load_official(config)
+    return calibrate_to_monthly(
+        estimate.estimate, official["total_mwh"], renewable_headroom(inputs)
+    )
 
 
 def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
@@ -129,11 +159,12 @@ def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
     out.mkdir(parents=True, exist_ok=True)
     conditions = hourly_conditions(
         run.inputs.observed,
-        run.estimate,
+        run.source,
         config.curtailment.floor_quantile,
         config.curtailment.floor_period,
     )
     conditions.to_frame().to_csv(out / "curtailment_hourly.csv.gz", float_format="%.3f")
+    run.estimate.estimate.to_frame().to_csv(out / "raw_estimate_hourly.csv.gz", float_format="%.3f")
     run.annual.to_csv(out / "curtailment_annual.csv", float_format="%.4f")
     run.monthly.to_csv(out / "curtailment_monthly.csv", float_format="%.4f")
     run.estimate.diagnostics.to_csv(out / "fit_diagnostics.csv", float_format="%.4f")
@@ -163,40 +194,44 @@ class OfficialComparison:
     monthly: pd.DataFrame
     annual: pd.DataFrame
     calibration: MonthlyCalibratedCurtailment
+    guard_sensitivity: pd.DataFrame
     diagnostics: pd.DataFrame
     correlations: pd.Series
     plausibility: pd.DataFrame
 
 
+def load_official(config: RunConfig) -> pd.DataFrame:
+    """Return cached official monthly curtailment for every year of the config window."""
+    archive = OfficialCurtailmentArchive(RawCache(config.data.cache_dir))
+    years = range(config.data.start.year, config.data.end.year + 1)
+    return pd.concat([archive.monthly(year) for year in years])
+
+
 def run_official_comparison(
     config: RunConfig, output_dir: Path, figure: Path
 ) -> OfficialComparison:
-    """Estimate, compare with e·sios monthly curtailment, calibrate and write outputs.
+    """Estimate, compare with e·sios monthly curtailment, calibrate under caps and write.
 
-    Raises
-    ------
-    GcStorageError
-        If the config has no press reference to compare against.
+    The calibrated series uses ``MAX_SHAPE_FACTOR``; ``SENSITIVITY_GUARDS`` are reported
+    alongside.
     """
-    if config.reference is None:
-        raise GcStorageError("the config needs a reference block with the press figure")
     run = run_curtailment(config)
-    official = OfficialCurtailmentArchive(RawCache(config.data.cache_dir)).monthly(
-        config.reference.year
-    )
+    official = load_official(config)
     raw = run.estimate.estimate
-    calibration = calibrate_to_monthly(raw, official["total_mwh"])
-    monthly = monthly_comparison(raw, calibration.calibrated, run.inputs.observed, official)
+    headroom = renewable_headroom(run.inputs)
+    calibration = calibrate_to_monthly(raw, official["total_mwh"], headroom)
+    monthly = monthly_comparison(raw, calibration, run.inputs.observed, official)
     diagnostics = security_rule_diagnostics(run.inputs, config.curtailment, official)
     result = OfficialComparison(
         monthly,
         annual_comparison(monthly, config.reference),
         calibration,
+        guard_sensitivity(raw, official["total_mwh"], headroom, SENSITIVITY_GUARDS),
         diagnostics,
         rank_correlations(diagnostics),
         capacity_plausibility(run.inputs, calibration.calibrated),
     )
-    _write_comparison(result, run, config, output_dir, official)
+    _write_comparison(result, run, config, output_dir, official.loc[monthly.index])
     plot_official_comparison(monthly, diagnostics, figure)
     return result
 
@@ -213,6 +248,7 @@ def _write_comparison(
     result.monthly.to_csv(out / "monthly_comparison.csv", float_format="%.4f")
     result.annual.to_csv(out / "annual_comparison.csv", index=False, float_format="%.4f")
     result.calibration.factors.to_csv(out / "calibration_factors.csv", float_format="%.4f")
+    result.guard_sensitivity.to_csv(out / "guard_sensitivity.csv", float_format="%.4f")
     result.diagnostics.to_csv(out / "security_rule_diagnostics.csv", float_format="%.4f")
     result.plausibility.to_csv(out / "calibration_plausibility.csv", float_format="%.4f")
     result.correlations.rename("spearman_with_official").to_csv(

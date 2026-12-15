@@ -11,7 +11,12 @@ from typing import Final
 import pandas as pd
 
 from gcstorage import columns as col
-from gcstorage.calibration import hours_in_month
+from gcstorage.calibration import (
+    MWH_PER_GWH,
+    MonthlyCalibratedCurtailment,
+    hours_in_month,
+    renewable_headroom,
+)
 from gcstorage.config import CurtailmentConfig, ReferenceConfig
 from gcstorage.curtailment import (
     CurtailmentBand,
@@ -22,14 +27,13 @@ from gcstorage.curtailment import (
 from gcstorage.official import MONTH_LABEL, local_month_labels
 from gcstorage.weather import WIND_SPEED
 
-MWH_PER_GWH: Final = 1000.0
 HIGH_WIND_QUANTILE: Final = 0.75
 BOUNDS: Final = ("low", "central", "high")
 
 
 def monthly_comparison(
     raw: CurtailmentBand,
-    calibrated: CurtailmentBand,
+    calibration: MonthlyCalibratedCurtailment,
     observed: pd.DataFrame,
     official: pd.DataFrame,
 ) -> pd.DataFrame:
@@ -37,10 +41,11 @@ def monthly_comparison(
 
     Columns: ``hours_covered``, ``hours_in_month``, ``official_{rtt,balance,total}_gwh``,
     ``raw_{low,central,high}_gwh``, ``calibrated_gwh``, ``observed_renewable_gwh``,
-    ``official_share``, ``raw_share_central``, ``official_in_raw_band``.
+    ``calibrated_residual_gwh``, ``hours_capped``, ``official_share``,
+    ``raw_share_central``, ``official_in_raw_band``.
     """
     frame = raw.to_frame().add_prefix("raw_")
-    frame["calibrated"] = calibrated.central
+    frame["calibrated"] = calibration.calibrated.central
     frame["observed_renewable"] = observed.loc[frame.index, list(col.VARIABLE_RENEWABLE)].sum(
         axis=1
     )
@@ -61,6 +66,8 @@ def monthly_comparison(
         ],
         axis=1,
     )
+    table["calibrated_residual_gwh"] = calibration.factors["residual_mwh"] / MWH_PER_GWH
+    table["hours_capped"] = calibration.factors["hours_capped"]
     table["official_share"] = _share(table["official_total_gwh"], table)
     table["raw_share_central"] = _share(table["raw_central_gwh"], table)
     table["official_in_raw_band"] = table["official_total_gwh"].between(
@@ -70,25 +77,39 @@ def monthly_comparison(
     return table
 
 
-def annual_comparison(monthly: pd.DataFrame, press: ReferenceConfig) -> pd.DataFrame:
-    """Return the year's energy and share for every series next to the press figure."""
+def annual_comparison(monthly: pd.DataFrame, press: ReferenceConfig | None) -> pd.DataFrame:
+    """Return each year's energy and share for every series, with the press figure.
+
+    The press row appears only for ``press.year``. ``ratio_to_official`` is relative to the
+    same year's official total. Partial years sum only the months covered.
+    """
+    years = pd.Index([label[:4] for label in monthly.index], name="year")
+    tables = [
+        _year_rows(int(year), rows, press) for year, rows in monthly.groupby(years.to_numpy())
+    ]
+    return pd.concat(tables, ignore_index=True)
+
+
+def _year_rows(year: int, monthly: pd.DataFrame, press: ReferenceConfig | None) -> pd.DataFrame:
     totals = monthly.sum(numeric_only=True)
     observed = float(totals["observed_renewable_gwh"])
     rows = [("official e·sios total (2202)", float(totals["official_total_gwh"]))]
     rows += [(f"raw estimate {b}", float(totals[f"raw_{b}_gwh"])) for b in BOUNDS]
     rows.append(("calibrated estimate", float(totals["calibrated_gwh"])))
+    rows.append(("calibration residual", float(totals["calibrated_residual_gwh"])))
     table = pd.DataFrame(rows, columns=["series", "gwh"])
-    table["share_of_potential"] = table["gwh"] / (observed + table["gwh"])
-    press_row = pd.DataFrame(
-        [
-            {
-                "series": "press figure",
-                "gwh": press.curtailment_gwh,
-                "share_of_potential": press.share_of_potential,
-            }
-        ]
+    table["share_of_potential"] = (table["gwh"] / (observed + table["gwh"])).where(
+        table["series"] != "calibration residual"
     )
-    table = pd.concat([table, press_row], ignore_index=True)
+    if press is not None and press.year == year:
+        press_row = {
+            "series": "press figure",
+            "gwh": press.curtailment_gwh,
+            "share_of_potential": press.share_of_potential,
+        }
+        table = pd.concat([table, pd.DataFrame([press_row])], ignore_index=True)
+    table.insert(0, "months", len(monthly))
+    table.insert(0, "year", year)
     table["observed_renewable_gwh"] = observed
     table["ratio_to_official"] = table["gwh"] / float(totals["official_total_gwh"])
     return table
@@ -120,9 +141,7 @@ def security_rule_diagnostics(
     free = unconstrained_hours(thermal, floor, settings.central_margin_mw)
     speed = inputs.weather[WIND_SPEED]
     high_wind = speed >= speed.quantile(HIGH_WIND_QUANTILE)
-    capacity = inputs.capacity[list(col.VARIABLE_RENEWABLE)].sum(axis=1)
-    renewable = inputs.observed[list(col.VARIABLE_RENEWABLE)].sum(axis=1)
-    room = (capacity - renewable).clip(lower=0.0)
+    room = renewable_headroom(inputs)
     frame = pd.DataFrame(
         {
             "constrained_room": room.where(~free, 0.0),
@@ -157,14 +176,13 @@ def security_rule_diagnostics(
 
 
 def capacity_plausibility(inputs: EstimationInputs, calibrated: CurtailmentBand) -> pd.DataFrame:
-    """Per month, how often observed plus calibrated curtailment exceeds installed capacity.
+    """Per month, how often calibrated curtailment exceeds the hour's renewable headroom.
 
-    Capacity is the wind plus PV capacity used by the estimate. Columns:
-    ``hours_above_capacity_fraction`` and ``excess_gwh``, the energy above capacity.
+    Headroom is :func:`gcstorage.calibration.renewable_headroom`. Columns:
+    ``hours_above_capacity_fraction`` and ``excess_gwh``, the energy above headroom.
     """
-    capacity = inputs.capacity[list(col.VARIABLE_RENEWABLE)].sum(axis=1)
-    renewable = inputs.observed[list(col.VARIABLE_RENEWABLE)].sum(axis=1)
-    excess = (renewable + calibrated.central.reindex(renewable.index) - capacity).clip(lower=0.0)
+    room = renewable_headroom(inputs)
+    excess = (calibrated.central.reindex(room.index) - room).clip(lower=0.0)
     grouped = excess.groupby(local_month_labels(pd.DatetimeIndex(excess.index)).to_numpy())
     table = pd.DataFrame(
         {

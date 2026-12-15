@@ -85,13 +85,52 @@ def _style(axis: Axes) -> None:
 
 
 def plot_official_comparison(monthly: pd.DataFrame, diagnostics: pd.DataFrame, path: Path) -> Path:
-    """Plot official monthly curtailment against the raw estimate and its range, and the
-    share of high-wind hours that the estimator used for calibration.
+    """Plot official monthly curtailment against the raw estimate and the capped calibrated
+    series, how much of the calibration hit the capacity cap, and the share of high-wind
+    hours that the estimator used for calibration.
     """
     months = pd.to_datetime(monthly.index)
-    figure = Figure(figsize=(10, 6.5))
-    top, bottom = figure.subplots(2, 1, sharex=True)
-    top.fill_between(
+    figure = Figure(figsize=(10, 8.5))
+    energy, capping, criterion = figure.subplots(3, 1, sharex=True)
+    _energy_panel(energy, months, monthly)
+    _line(
+        capping,
+        months,
+        monthly["hours_capped"] / monthly["hours_covered"],
+        SERIES_2,
+        "Hours held at the capacity cap",
+    )
+    _line(
+        capping,
+        months,
+        monthly["calibrated_residual_gwh"] / monthly["official_total_gwh"],
+        SERIES_3,
+        "Official total that fits under no cap",
+    )
+    capping.set_ylabel("Fraction")
+    capping.set_ylim(bottom=0)
+    high_wind = diagnostics.loc[monthly.index, "high_wind_in_calibration_set"]
+    constrained = diagnostics.loc[monthly.index, "constrained_fraction"]
+    _line(criterion, months, high_wind, SERIES_1, "High-wind hours used for calibration")
+    _line(criterion, months, constrained, SERIES_3, "All hours marked possibly curtailed")
+    criterion.set_ylabel("Fraction of hours")
+    criterion.set_ylim(0, 1)
+    for axis in (energy, capping, criterion):
+        _style(axis)
+    figure.suptitle(
+        f"Gran Canaria {monthly.index[0]} to {monthly.index[-1]}: official monthly "
+        "curtailment vs the ERA5 estimate",
+        color=TEXT_PRIMARY,
+        fontsize=11,
+    )
+    figure.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(path, dpi=DPI)
+    return path
+
+
+def _energy_panel(axis: Axes, months: pd.DatetimeIndex, monthly: pd.DataFrame) -> None:
+    axis.fill_between(
         months,
         monthly["raw_low_gwh"],
         monthly["raw_high_gwh"],
@@ -100,53 +139,18 @@ def plot_official_comparison(monthly: pd.DataFrame, diagnostics: pd.DataFrame, p
         linewidth=0,
         label="Raw estimate range",
     )
-    top.plot(
+    _line(axis, months, monthly["raw_central_gwh"], SERIES_2, "Raw estimate, central")
+    _line(axis, months, monthly["official_total_gwh"], SERIES_1, "Official e·sios (2202)")
+    axis.plot(
         months,
-        monthly["raw_central_gwh"],
-        color=SERIES_2,
-        linewidth=2,
-        marker="o",
-        markersize=5,
-        label="Raw estimate, central",
-    )
-    top.plot(
-        months,
-        monthly["official_total_gwh"],
-        color=SERIES_1,
-        linewidth=2,
-        marker="o",
-        markersize=5,
-        label="Official e·sios (2202); calibrated series equals it",
-    )
-    top.set_ylabel("GWh per month")
-    bottom.plot(
-        months,
-        diagnostics.loc[monthly.index, "high_wind_in_calibration_set"],
-        color=SERIES_1,
-        linewidth=2,
-        marker="o",
-        markersize=5,
-        label="High-wind hours used for calibration",
-    )
-    bottom.plot(
-        months,
-        diagnostics.loc[monthly.index, "constrained_fraction"],
+        monthly["calibrated_gwh"],
         color=SERIES_3,
-        linewidth=2,
-        marker="o",
-        markersize=5,
-        label="All hours marked possibly curtailed",
+        linewidth=1.5,
+        linestyle="--",
+        label="Calibrated under capacity caps",
     )
-    bottom.set_ylabel("Fraction of hours")
-    bottom.set_ylim(0, 1)
-    for axis in (top, bottom):
-        _style(axis)
-    figure.suptitle(
-        "Gran Canaria 2025: official monthly curtailment vs the ERA5 estimate",
-        color=TEXT_PRIMARY,
-        fontsize=11,
-    )
-    figure.tight_layout()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    figure.savefig(path, dpi=DPI)
-    return path
+    axis.set_ylabel("GWh per month")
+
+
+def _line(axis: Axes, months: pd.DatetimeIndex, values: pd.Series, color: str, label: str) -> None:
+    axis.plot(months, values, color=color, linewidth=2, marker="o", markersize=5, label=label)

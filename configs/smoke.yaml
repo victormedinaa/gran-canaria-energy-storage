@@ -1,5 +1,6 @@
 name: smoke
 output_dir: results/smoke
+curtailment_input: raw_estimate
 data:
   sources:
     - {name: visiona, start: 2024-01-01}

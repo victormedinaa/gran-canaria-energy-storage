@@ -137,8 +137,16 @@ class ReferenceConfig(Frozen):
     citation: str
 
 
+CurtailmentInput = Literal["official_calibrated", "raw_estimate"]
+
+
 class RunConfig(Frozen):
-    """Top-level configuration of a curtailment run."""
+    """Top-level configuration of a curtailment run.
+
+    ``curtailment_input`` chooses the hourly curtailment written for downstream use: the
+    estimate calibrated to official monthly totals under capacity caps (needs official
+    data for every month of the window), or the raw estimate band.
+    """
 
     name: str
     output_dir: Path
@@ -146,6 +154,7 @@ class RunConfig(Frozen):
     capacity: CapacityConfig = CapacityConfig()
     curtailment: CurtailmentConfig = CurtailmentConfig()
     reference: ReferenceConfig | None = None
+    curtailment_input: CurtailmentInput = "official_calibrated"
 
 
 def load_config(path: Path) -> RunConfig:
