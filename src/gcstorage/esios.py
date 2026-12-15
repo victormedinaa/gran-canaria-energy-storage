@@ -94,6 +94,65 @@ def _next_month(day: date) -> date:
     return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
+class IndicatorMonths:
+    """One real-time e·sios indicator for Gran Canaria, cached per Canary-local month.
+
+    Each request starts ``FETCH_LEAD`` before the local month so that the first local hour
+    survives the clock correction.
+    """
+
+    def __init__(
+        self,
+        indicator: int,
+        cache: RawCache,
+        http: PoliteHttp | None = None,
+        token: SecretToken | None = None,
+    ) -> None:
+        self.indicator = indicator
+        self._cache = cache
+        self._http = http
+        self._token = token
+
+    def cache_key(self, month: date) -> str:
+        """Return the cache key of the response for ``month``."""
+        return EsiosSource.cache_key(self.indicator, month)
+
+    def is_cached(self, month: date) -> bool:
+        """Return whether ``month`` is cached."""
+        return self._cache.contains(self.cache_key(month))
+
+    def fetch(self, month: date) -> None:
+        """Download ``month`` unless cached.
+
+        Raises
+        ------
+        MissingCacheError
+            If no HTTP client and token were given.
+        """
+        if self.is_cached(month):
+            return
+        if self._http is None or self._token is None:
+            raise MissingCacheError("this source was built without an HTTP client and token")
+        start = datetime.combine(month, time(), _CANARY) - FETCH_LEAD
+        end = datetime.combine(_next_month(month), time(), _CANARY) + timedelta(hours=2)
+        body = self._http.get_text(
+            ESIOS_URL.format(indicator=self.indicator),
+            {
+                "start_date": start.isoformat(),
+                "end_date": end.isoformat(),
+                "geo_ids[]": str(GRAN_CANARIA_GEO_ID),
+            },
+            headers=esios_headers(self._token),
+        )
+        parse_indicator_body(body, GRAN_CANARIA_GEO_ID)
+        self._cache.write(self.cache_key(month), body)
+
+    def series(self, month: date) -> pd.Series:
+        """Return the cached ``month`` on corrected UTC time stamps."""
+        body = self._cache.read(self.cache_key(month))
+        return corrected_clock(parse_indicator_body(body, GRAN_CANARIA_GEO_ID))
+
+
 class EsiosSource:
     """Gran Canaria generation by technology from e·sios real-time indicators."""
 
@@ -103,8 +162,10 @@ class EsiosSource:
         self, cache: RawCache, http: PoliteHttp | None = None, token: SecretToken | None = None
     ) -> None:
         self._cache = cache
-        self._http = http
-        self._token = token
+        self._indicators = {
+            name: IndicatorMonths(indicator, cache, http, token)
+            for name, indicator in INDICATORS.items()
+        }
         self._parsed_months: dict[date, pd.DataFrame] = {}
 
     @staticmethod
@@ -119,30 +180,13 @@ class EsiosSource:
 
     def is_cached(self, day: date) -> bool:
         """Return whether every indicator-month covering ``day`` is cached."""
-        return all(self._cache.contains(key) for key in self._keys(day))
+        month = _month_start(day)
+        return all(series.is_cached(month) for series in self._indicators.values())
 
     def fetch(self, day: date) -> None:
         """Download every indicator for the month of ``day`` that is not yet cached."""
-        if self._http is None or self._token is None:
-            raise MissingCacheError("this source was built without an HTTP client and token")
-        month = _month_start(day)
-        start = datetime.combine(month, time(), _CANARY) - FETCH_LEAD
-        end = datetime.combine(_next_month(month), time(), _CANARY) + timedelta(hours=2)
-        for indicator in INDICATORS.values():
-            key = self.cache_key(indicator, month)
-            if self._cache.contains(key):
-                continue
-            body = self._http.get_text(
-                ESIOS_URL.format(indicator=indicator),
-                {
-                    "start_date": start.isoformat(),
-                    "end_date": end.isoformat(),
-                    "geo_ids[]": str(GRAN_CANARIA_GEO_ID),
-                },
-                headers=esios_headers(self._token),
-            )
-            parse_indicator_body(body, GRAN_CANARIA_GEO_ID)
-            self._cache.write(key, body)
+        for series in self._indicators.values():
+            series.fetch(_month_start(day))
 
     def observations(self, day: date) -> pd.DataFrame:
         """Return native-resolution power for the local ``day`` from the cache.
@@ -164,18 +208,7 @@ class EsiosSource:
 
     def _month_frame(self, month: date) -> pd.DataFrame:
         if month not in self._parsed_months:
-            series = {
-                name: corrected_clock(
-                    parse_indicator_body(
-                        self._cache.read(self.cache_key(indicator, month)), GRAN_CANARIA_GEO_ID
-                    )
-                )
-                for name, indicator in INDICATORS.items()
-            }
+            series = {name: source.series(month) for name, source in self._indicators.items()}
             frame = pd.DataFrame(series).fillna({col.HYDRO: 0.0, col.GAS_TURBINE: 0.0})
             self._parsed_months[month] = frame[list(col.POWER_COLUMNS)]
         return self._parsed_months[month]
-
-    def _keys(self, day: date) -> list[str]:
-        month = _month_start(day)
-        return [self.cache_key(indicator, month) for indicator in INDICATORS.values()]
