@@ -1,6 +1,6 @@
 {
-  "written_utc": "2026-12-15T20:05:02+00:00",
-  "git_sha": "7b83612919ffc63618e9e89c9f91dedfcf597a77",
+  "written_utc": "2026-12-15T20:36:44+00:00",
+  "git_sha": "bb02c67027c889ceccbfbe25266891453da46acf",
   "python": "3.12.3",
   "packages": {
     "gcstorage": "0.1.0",
@@ -58,7 +58,12 @@
       "tariff"
     ],
     "tariff_peak_ratio": 0.5,
-    "tank_start_fraction": 0.5,
+    "tank_start_fraction": [
+      0.0,
+      0.5,
+      1.0
+    ],
+    "central_tank_start_fraction": 0.5,
     "policies": [
       "greedy",
       "rolling",
