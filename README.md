@@ -242,7 +242,7 @@ sources in `docs/decisions.md` sections 26 and 27):
 | `island`: all seawater desalination | 233,151 | Plan Hidrológico, 85.1 hm3 in 2019 | 320.0 to 348.9 | 38.2 | 4.2 |
 
 The 350 GWh/yr often quoted for the island (Montesdeoca-Martínez and Velázquez-Medina
-2023, citing Borge-Diez et al. 2021) sits at the top of this range. I could not open the
+2023, citing Borge-Diez et al. 2021) sits just above this range. I could not open the
 cited paper to check its origin or island scope, so I derive the load from volume times
 specific energy instead.
 
@@ -326,15 +326,17 @@ council plants, because it uses up the spare power at night when the wind is cur
 
 **Counterfactual: Salto de Chira is not operating. Desalination: scenario study.** Run
 after Chira, desalination absorbs little of what Chira spills, because both want the
-same hours. Island fleet at central values, central shape, flat baseline, GWh
+same hours. Under perfect foresight each order is solved lexicographically: the first
+asset is held at its own optimum to within one part per million and the second is then
+maximised, so the split does not depend on how the solver breaks ties. Island fleet at central values, central shape, flat baseline, GWh
 (`results/desalination/combined.csv`, `gcstorage desalination-combined`):
 
 | Order | Policy | Chira displaced | Desalination displaced | Combined displaced |
 |---|---|---:|---:|---:|
 | Chira alone | perfect foresight | 218.16 | | 218.16 |
 | Desalination alone | perfect foresight | | 14.43 | 14.43 |
-| Chira, then desalination | perfect foresight | 218.16 | 0.59 | 218.75 |
-| Desalination, then Chira | perfect foresight | 207.28 | 14.43 | 221.71 |
+| Chira, then desalination | perfect foresight | 218.16 | 1.65 | 219.80 |
+| Desalination, then Chira | perfect foresight | 207.42 | 14.43 | 221.85 |
 | One programme over both | perfect foresight | 212.11 | 9.74 | 221.85 |
 | Chira, then desalination | greedy | 218.16 | 0.38 | 218.54 |
 | Desalination, then Chira | greedy | 207.47 | 13.87 | 221.34 |
@@ -343,18 +345,22 @@ same hours. Island fleet at central values, central shape, flat baseline, GWh
 
 Of the 68.2 GWh Chira leaves unpumped at the central point (13.8 GWh above its pump
 rating and 54.4 GWh with the reservoir full or not pumped), desalination at 10 % spare
-capacity absorbs 0.59 GWh under perfect foresight: 0.49 GWh of the first and 0.10 GWh of
-the second. The greedy rule absorbs 3.00 GWh but has to give 2.61 GWh back as induced
-curtailment, because Chira's turbine has already used the thermal room in the hours
-after. The council's plants alone absorb 0.11 GWh of it.
+capacity absorbs 1.65 GWh under perfect foresight: 0.81 GWh of the first and 0.84 GWh of
+the second, split per hour pro rata. The greedy rule absorbs 3.00 GWh but has to give
+2.62 GWh back as induced curtailment, because Chira's turbine has already used the
+thermal room in the hours after. The council's plants alone absorb 0.34 GWh of it.
 
-The order matters by about 3 GWh. Desalination first displaces 221.7 GWh in all, 3.0 GWh
-more than Chira first, because every MWh desalination takes is lossless while Chira would
-have lost a quarter of it; one programme over both reaches 221.9 GWh. Over the three
-shapes and both baselines, combined displacement spans 216.6 to 227.5 GWh with Chira
-first, 219.2 to 233.0 GWh with desalination first and 219.5 to 233.3 GWh jointly, under
-perfect foresight. With the council's plants instead of the island fleet, the joint
-programme adds 0.7 GWh to Chira at the central point (218.88 GWh).
+The order matters by 2.05 GWh. Desalination first displaces 221.85 GWh in all, the same
+as one programme over both, and Chira first 219.80 GWh. The gap comes from lossless
+shifting: the joint programme gives up 6.05 GWh of Chira's displacement to let
+desalination displace 8.09 GWh more, a ratio of 0.75, which is Chira's round-trip
+efficiency. My first version solved the orders sequentially and kept whatever Chira
+optimum the solver returned. Among equal optima, that one left desalination 1.05 GWh
+less room, which made the order effect look like 3.0 GWh. Over the three shapes and
+both baselines, combined displacement spans 217.2 to 228.7 GWh with Chira first and
+219.5 to 233.3 GWh with desalination first or jointly, under perfect foresight. With the
+council's plants instead of the island fleet, desalination first or the joint programme
+adds 0.72 GWh to Chira at the central point (218.88 GWh), and Chira first adds 0.34 GWh.
 
 ## Quickstart
 

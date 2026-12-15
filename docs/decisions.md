@@ -518,7 +518,7 @@ and I do not use it as an input.
 
 Choice: derive the load bottom-up as daily water volume times specific energy (section
 27 for the volumes). The island fleet gives 320.0, 334.4 and 348.9 GWh/yr at 3.76, 3.93
-and 4.1 kWh/m3 (`results/desalination/fleets.csv`), so 350 GWh/yr sits at the top of
+and 4.1 kWh/m3 (`results/desalination/fleets.csv`), so 350 GWh/yr sits just above
 that range. Specific energy constant across load levels is an assumption.
 
 Consequence: the island fleet draws 36.5 to 39.8 MW on average. Chira's turbine is
@@ -645,3 +645,20 @@ the load's absorption less curtailment the load induced, and never exceeds the
 curtailment available. When desalination runs after Chira, its absorption is split per
 hour, pro rata, between curtailment above the 220 MW pump rating and the rest of what
 Chira left.
+
+Perfect-foresight orders are lexicographic (`lexicographic_order`). Chira's
+perfect-foresight programme has many optima that displace the same energy, and they
+leave the load different amounts of room. Solving the orders one after the other kept
+whichever optimum HiGHS returned, so the result was a tie-break. Options: fix a
+tie-break rule inside Chira's programme; or solve the joint programme twice with the
+first asset's total held at its optimum, less one part per million and as many MWh, and
+the second asset's total maximised. I chose the second because it answers the question
+the order asks, and no tie-break rule has a physical meaning. A test with two equal
+Chira optima, only one of which leaves room for the load, fails under the sequential
+version. Greedy and rolling stay sequential: they have no optimum to hold.
+
+Consequence, island fleet at central values: Chira first now displaces 219.80 GWh
+(1.65 GWh by desalination), up 1.05 GWh from the sequential 218.75 GWh, and desalination
+first 221.85 GWh, the joint optimum. The remaining 2.05 GWh gap is lossless shifting:
+the joint programme trades 6.05 GWh of Chira's displacement for 8.09 GWh of the load's,
+a ratio of 0.75, Chira's round-trip efficiency.
