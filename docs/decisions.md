@@ -703,12 +703,17 @@ perfect foresight) by the observed hour's thermal output minus its seasonal floo
 bands at or below the floor, 0 to 30, 30 to 60 and over 60 MW. The bands match the two
 must-run relaxation scenarios.
 
-Consequence: 21.4 of 68.2 GWh arrives at or below the floor and 54.5 GWh within 30 MW of
-it. The co-location is partly by construction, since the calibration places curtailment
-on hours near the floor, so the comparison of levers carries the conclusion: against
-218.2 GWh for Chira alone, 0.1 GWh more storage adds 1.3 GWh, the island's desalination
-at 10 % spare 3.7 GWh, and the floor scenarios 12.9, 21.4 and 32.3 GWh. The floor
-scenarios are labelled scenarios because the rule is unpublished.
+Consequence: 54.4 of the 68.2 GWh is spilled with the reservoir full, waiting for room
+above the floor; 13.8 GWh exceeds the pump rating. 21.4 GWh arrives at or below the
+floor and 54.5 GWh within 30 MW of it, partly by construction, since the calibration
+places curtailment on hours near the floor. Reservoir size and floor room bind together
+in those hours, so the files cannot rank storage against the floor. I report each
+lever's gain at its own step size against 218.2 GWh for Chira alone: about 1.3 GWh per
+extra 0.1 GWh of reservoir (214.2, 218.2 and 219.5 GWh at 3.2, 3.5 and 3.6 GWh), 3.7 GWh
+for the island's desalination at 10 % spare, and 12.9, 21.4 and 32.3 GWh for the floor
+scenarios, which are labelled scenarios because the rule is unpublished. Only the
+comparison with flexible demand is a ranking: a 30 MW lower floor adds more than three
+times what the desalination adds.
 
 ## 33. Desalination assumptions, decided
 

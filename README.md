@@ -339,38 +339,41 @@ large part of midday curtailment falls at weekends.** The Canary network-tariff 
 (BOE-A-2020-1066 art. 7) makes 10:00 to 15:00 and 18:00 to 22:00 on weekdays the dearest
 hours, and the one plant profile on record, the Sureste plant's, falls during the day
 and tracks the price of energy (Montesdeoca-Martínez and Velázquez-Medina 2023, sections
-2.6 and 3.2). From those two sources I inferred that the tariff moves load away from the
-midday solar surplus. On weekdays it does, but Saturdays and Sundays, two days in seven
-and the cheapest period all day, hold 40 % to 55 % of that surplus
-(`results/desalination/curtailment_by_local_hour.csv`): 10:00 to 15:00 local time holds
-28.5 %, 31.0 % and 35.6 % of curtailed energy under the central, high and neutral
-shapes, and weekdays 12.9 %, 18.5 % and 18.4 %. All weekday peak periods together are
-26.8 % of the hours and hold 13.4 %, 19.7 % and 21.9 %. Night matters more under two of
-the shapes: 00:00 to 08:00 holds 48.7 % and 43.4 % of curtailed energy under the central
-and high shapes and 20.9 % under the neutral one. A tariff-shaped baseline, with weekday
-peak hours set at half the load of the others, displaces less than a flat one under
-perfect foresight: 11.8 GWh (7.9 to 23.3) for the island and 2.29 GWh for the council
-plants. At 10 % spare capacity the power limit caps the other weekday hours, so peak
-hours run at 0.73 of them in effect and the fleet has no spare power left in weekday
-off-peak hours, which include the night.
+2.6 and 3.2). The same paper also describes the plant as running "under practically
+constant operating conditions throughout the day" (section 1), so this one profile is
+weak evidence of how the plants shift load. From those two sources I inferred that the
+tariff moves load away from the midday solar surplus. On weekdays it does, but Saturdays
+and Sundays, two days in seven and the cheapest period all day, hold 40 % to 55 % of
+that surplus (`results/desalination/curtailment_by_local_hour.csv`): 10:00 to 15:00
+local time holds 28.5 %, 31.0 % and 35.6 % of curtailed energy under the central, high
+and neutral shapes, and weekdays 12.9 %, 18.5 % and 18.4 %. All weekday peak periods
+together are 26.8 % of the hours and hold 13.4 %, 19.7 % and 21.9 %. Night matters more
+under two of the shapes: 00:00 to 08:00 holds 48.7 % and 43.4 % of curtailed energy
+under the central and high shapes and 20.9 % under the neutral one. A tariff-shaped
+baseline, with weekday peak hours set at half the load of the others, displaces less
+than a flat one under perfect foresight: 11.8 GWh (7.9 to 23.3) for the island and
+2.29 GWh for the council plants. At 10 % spare capacity the power limit caps the other
+weekday hours, so peak hours run at 0.73 of them in effect and the fleet has no spare
+power left in weekday off-peak hours, which include the night.
 
 ## The lever the Cabildo controls versus storage it does not
 
-**Once Chira runs, the curtailment it leaves is limited more by the thermal must-run
-floor than by storage size or flexible demand.** Of the 68.2 GWh Chira leaves unpumped
-at the central point under perfect foresight, 21.4 GWh (31 %) arrives in hours where
-thermal output is at or below its seasonal floor, 33.1 GWh (49 %) within 30 MW above it
-and 12.1 GWh (18 %) within 30 to 60 MW; 1.6 GWh (2 %) arrives with more room than that
+**Once Chira runs, most of the curtailment it leaves is spilled with the reservoir full,
+waiting for room above the thermal must-run floor: 54.4 of the 68.2 GWh** at the central
+point under perfect foresight; the other 13.8 GWh exceeds the pump rating. By the
+observed hour, 21.4 GWh (31 %) of the 68.2 GWh arrives with thermal output at or below
+its seasonal floor, 33.1 GWh (49 %) within 30 MW above it and 12.1 GWh (18 %) within 30
+to 60 MW; 1.6 GWh (2 %) arrives with more room than that
 (`results/chira/residual_spill_by_floor_gap.csv`). Part of that pattern is built in,
 because the calibrated curtailment is placed on hours with thermal output near its
-floor. What decides it is that 54.4 of the 68.2 GWh is spilled with the reservoir full:
-the turbine can only empty the reservoir into thermal output above the floor. The levers
-compare as follows at the central point, on the same inputs (`results/chira/runs.csv`,
-`results/desalination/combined.csv`):
+floor. The turbine can only empty the reservoir into thermal output above the floor, so
+reservoir size and floor room bind together in those hours, and the files cannot say
+which binds more. Each lever's gain at its own step size, on the same inputs
+(`results/chira/runs.csv`, `results/desalination/combined.csv`):
 
 | Beyond Chira alone (218.2 GWh displaced) | Displaced in all, GWh | Gain, GWh | Spilled with the reservoir full, GWh |
 |---|---:|---:|---:|
-| Storage 3.6 GWh instead of 3.5 GWh | 219.5 | 1.3 | 52.7 |
+| Reservoir 0.1 GWh larger: 3.6 GWh instead of 3.5 GWh | 219.5 | 1.3 | 52.7 |
 | Island desalination, 10 % spare, one programme over both | 221.9 | 3.7 | |
 | Scenario: must-run floor lowered by 30 MW | 231.1 | 12.9 | 37.2 |
 | Scenario: must-run floor lowered by 60 MW | 239.6 | 21.4 | 25.9 |
@@ -378,9 +381,11 @@ compare as follows at the central point, on the same inputs (`results/chira/runs
 
 The last three rows are scenarios, not options anyone has costed: REE does not publish
 the synchronous rule, so a lower floor is a hypothesis about how the operator could run
-the island, and the floor itself is my estimate (`docs/decisions.md` section 32). Within
-the model, a 30 MW lower floor is worth more than three times what the island's
-desalination adds and about ten times a 0.1 GWh larger reservoir.
+the island, and the floor itself is my estimate (`docs/decisions.md` section 32). The
+reservoir step is roughly linear across the swept sizes: 214.2, 218.2 and 219.5 GWh displaced at
+3.2, 3.5 and 3.6 GWh, about 1.3 GWh per extra 0.1 GWh, with reservoir-full spill falling
+from 59.8 to 54.4 and 52.7 GWh. Within the model, a 30 MW lower floor adds more than
+three times what the island's desalination at 10 % spare capacity adds.
 
 **Counterfactual: Salto de Chira is not operating. Desalination: scenario study.** Run
 after Chira, desalination absorbs little of what Chira spills, because both want the
