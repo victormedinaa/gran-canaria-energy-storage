@@ -401,10 +401,10 @@ The non-zero values of 10490 for Gran Canaria (57 % to 98 %) do not equal 2202 o
 potential output (about 19 %); I have not found their definition. No hourly or daily
 curtailment exists, so the hourly shape stays an estimate (section 21).
 
-Other Gran Canaria indicators found on the way, used in M4a: 10356 "CO2 Asociado
-Generación T.Real SNP" (5-minute) and 1742 "Demanda prevista territorios no
-peninsulares" (5-minute). REE's D+1 wind and PV forecasts (1777, 1779) cover only the
-peninsula.
+Other Gran Canaria indicators found on the way: 10356 "CO2 Asociado Generación T.Real
+SNP" (5-minute) and 1742 "Demanda prevista territorios no peninsulares" (5-minute).
+Neither is used; sections 23 and 24 give the reasons. REE's D+1 wind and PV forecasts
+(1777, 1779) cover only the peninsula.
 
 ## 21. Interchangeable hourly shapes
 
@@ -421,3 +421,66 @@ Consequence (`results/official_headline/shape_summary.csv`): placed 359.7, 360.3
 325.0 GWh; the neutral shape leaves 35.4 GWh unplaced in September and October 2025,
 where thermal output stayed well above its seasonal floor (section 15). Downstream
 results are run under all three.
+
+## 22. Storage model and the synchronous rule
+
+Context: Salto de Chira is not operating, so every storage number is a counterfactual on
+observed dispatch.
+
+Choice: one reservoir inventory in MWh, empty at the start, with each leg at the square
+root of the round-trip efficiency. Pumping is limited to calibrated curtailment;
+generation to thermal output above its floor, and only in hours without curtailment
+(when renewables are curtailed thermal is already at its floor). The plant's machines do
+not count toward the synchronous floor in the headline (`above_floor`). Two labelled
+variants relax that: `counts_toward_floor` lets the turbine displace all thermal output,
+and `must_run_relaxed_30mw` and `_60mw` lower the floor. `check_dispatch` rejects any
+schedule that breaks a rating, the inventory bounds or the energy balance.
+
+Consequence: displaceable thermal energy (1,497 GWh over the headline period, central
+shape) is four times the absorbable curtailment (359 GWh), so the plant is limited by
+curtailment, not by room to generate.
+
+## 23. Dispatch policies and the forecaster
+
+Options: greedy surplus/deficit rule; a daily linear programme on forecasts; a
+perfect-foresight linear programme as the upper bound. All three sit behind `Policy`.
+
+REE publishes no day-ahead wind, PV or curtailment forecast for Gran Canaria. Its D+1
+wind and PV forecasts (1777, 1779) cover the peninsula; the island demand forecast
+(1742) has no documented issue time, so I cannot tell what was known at 00:00. The
+rolling policy therefore plans each UTC day at 00:00 over 48 hours on a naive forecast
+of its own limits: half persistence (the same UTC hour in the last 24 hours), half
+climatology (the mean of the same hour over 28 days), from hours before the decision
+only. A test replaces every future hour with nonsense and checks the decisions up to
+that point do not change. Generation follows the plan; pumping takes all realised
+curtailment the reservoir has room for, because a plan that pumps only forecast
+curtailment left 119.8 GWh pumped against 273.0 GWh for this rule.
+
+Consequence (`results/chira/runs.csv`): greedy and perfect foresight displace the same
+energy, because nothing can be gained by holding water when displaceable thermal is
+almost always available. The rolling plan loses about 6 % by generating less than it
+could on days the forecast underrates curtailment.
+
+## 24. CO2 factors
+
+Options: e·sios 10356 (hourly CO2 of Gran Canaria's real-time generation); REData yearly
+emissions and generation per technology for the Canary system.
+
+10356 failed for whole months: five read timeouts, then HTTP 504 on hourly requests. I
+use REData (`no-renovables-detalle-emisiones-CO2` over `estructura-generacion`, geo
+8742, the Canary system), so the factors are Canary-wide averages per technology and
+year, applied to Gran Canaria's hourly technology mix. Two valuations bracket which
+units the turbine displaces: `pro_rata` (the hour's average) and `most_emitting_first`.
+Both are average-emission factors, not marginal ones; part-load heat-rate effects are
+not modelled. A retry of 10356 is logged as a pending run.
+
+## 25. Storage and efficiency sweep
+
+Energy: 3.2 GWh (REE press release, 30 July 2021), 3.5 GWh (MITECO, 28 March 2025) and
+3.6 GWh (REE storage page), all with a 200 MW turbine; pump 220 MW from the REE storage
+page. Round-trip efficiency 0.70, 0.75 and 0.80: Lozano Medina et al. (2025),
+doi:10.3390/su17020435, state "a full-cycle efficiency of between 70% and 80%" for
+Chira-Soria. Central values 3.5 GWh and 0.75.
+
+Consequence: the uncertainty band of each result spans the three shapes and the nine
+storage and efficiency pairs (`results/chira/headline_summary.csv`).
