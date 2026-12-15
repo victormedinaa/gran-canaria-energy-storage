@@ -24,7 +24,7 @@ from gcstorage.chira import (
     naive_forecaster,
 )
 from gcstorage.chira import valuations as chira_valuations
-from gcstorage.chira_metrics import TOTAL_LABEL
+from gcstorage.chira_metrics import MWH_PER_GWH, TOTAL_LABEL
 from gcstorage.combined import ORDERS, joint, pair_totals, shift_first, storage_first
 from gcstorage.config import ChiraConfig, DesalinationConfig, load_chira_config
 from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 SCENARIO_LABEL: Final = "Scenario study: desalination load rescheduled within each day"
 METRICS: Final = (*FLOW_COLUMNS, "co2_avoided_pro_rata_t", "co2_avoided_most_emitting_first_t")
+HOURS_PER_YEAR: Final = 8760
 COMBINED_FILE: Final = "combined.csv"
 SPARE_SWEEP_FILE: Final = "spare_sweep.csv"
 COMBINED_METADATA: Final = "combined_run.json"
@@ -221,8 +222,34 @@ def spare_sweep(
     return sweep
 
 
+def fleet_table(config: DesalinationConfig) -> pd.DataFrame:
+    """Return each fleet's electrical size per specific energy at central spare and tank.
+
+    Columns: annual energy (GWh/yr over 365 days), mean load, power limit and spare power
+    (MW), and tank (MWh of production).
+    """
+    rows = []
+    for fleet, energy in itertools.product(config.fleets, config.specific_energy_kwh_m3):
+        key = ShiftKey(fleet.name, "flat", "", "", energy, *central_fleet_values(config)[1:])
+        spec = fleet_spec(key, config)
+        rows.append(
+            {
+                "fleet": fleet.name,
+                "daily_volume_m3": spec.daily_volume_m3,
+                "specific_energy_kwh_m3": energy,
+                "annual_energy_gwh": spec.mean_mw * HOURS_PER_YEAR / MWH_PER_GWH,
+                "mean_mw": spec.mean_mw,
+                "max_mw": spec.max_mw,
+                "spare_mw": spec.max_mw - spec.mean_mw,
+                "tank_mwh": spec.tank_hours * spec.mean_mw,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def run_desalination(config: DesalinationConfig) -> pd.DataFrame:
-    """Run the grid; write ``runs.csv``, ``headline_summary.csv``, ``spare_sweep.csv``."""
+    """Run the grid; write ``runs.csv``, ``headline_summary.csv``, ``spare_sweep.csv``
+    and ``fleets.csv``."""
     chira = load_chira_config(config.chira_config)
     inputs = load_desalination_inputs(chira)
     keys = run_keys(config, chira.shapes)
@@ -239,6 +266,7 @@ def run_desalination(config: DesalinationConfig) -> pd.DataFrame:
     spare_sweep(runs, config, chira.shapes).to_csv(
         out / SPARE_SWEEP_FILE, index=False, float_format="%.4f"
     )
+    fleet_table(config).to_csv(out / "fleets.csv", index=False, float_format="%.4f")
     write_run_metadata(out, config)
     return summary
 

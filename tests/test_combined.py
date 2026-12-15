@@ -8,7 +8,7 @@ from hypothesis import strategies as st
 
 from gcstorage.combined import after_shift, joint, pair_totals, shift_first, storage_first
 from gcstorage.config import load_desalination_config
-from gcstorage.desalination import run_keys
+from gcstorage.desalination import fleet_table, run_keys
 from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
 from gcstorage.forecast import PersistenceClimatology
 from gcstorage.load_shift import GreedyShift, PerfectForesightShift, RollingShift, ShiftPolicy
@@ -128,3 +128,13 @@ def test_config_rejects_a_central_value_outside_its_sweep(tmp_path: Path) -> Non
     path.write_text(text.replace("central_tank_hours: 12.0", "central_tank_hours: 9.0"))
     with pytest.raises(ValueError, match="central value"):
         load_desalination_config(path)
+
+
+def test_fleet_table_matches_hand_computed_sizes() -> None:
+    config = load_desalination_config(REPO_ROOT / "configs" / "desalination.yaml")
+    table = fleet_table(config).set_index(["fleet", "specific_energy_kwh_m3"])
+    island = table.loc[("island", 4.1)]
+    assert island["mean_mw"] == pytest.approx(233_151 * 4.1 / 24 / 1000)
+    assert island["annual_energy_gwh"] == pytest.approx(233_151 * 4.1 * 365 / 1e6)
+    assert island["max_mw"] == pytest.approx(island["mean_mw"] / 0.9)
+    assert island["tank_mwh"] == pytest.approx(12 * island["mean_mw"])
