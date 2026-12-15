@@ -13,7 +13,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 from gcstorage.cache import RawCache
-from gcstorage.chira import run_chira
+from gcstorage.chira import central_policies, run_chira
 from gcstorage.config import RunConfig, load_chira_config, load_config
 from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.emissions import CanaryEmissionFactors
@@ -230,6 +230,20 @@ def _smoke(args: argparse.Namespace) -> None:
     )
     sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
     sys.stdout.write(f"outputs: {config.output_dir}  figure: {figure}\n")
+    _smoke_storage(config.output_dir)
+
+
+def _smoke_storage(output_dir: Path) -> None:
+    conditions = pd.read_csv(
+        output_dir / "curtailment_hourly.csv.gz", index_col=0, parse_dates=True
+    )
+    table = central_policies(conditions, load_chira_config(CHIRA_CONFIG))
+    table.to_csv(output_dir / "headline.csv", float_format="%.4f")
+    sys.stdout.write(
+        "Counterfactual: Salto de Chira is not operating; 3.5 GWh on the raw estimate "
+        "of the smoke week, a pipeline check and not a result.\n"
+    )
+    sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
 
 
 def _download(args: argparse.Namespace) -> None:

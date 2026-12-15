@@ -142,6 +142,30 @@ def run_one(key: RunKey, inputs: ChiraInputs, config: ChiraConfig) -> pd.DataFra
     return metrics.reset_index(names=MONTH_LABEL)
 
 
+def central_policies(conditions: pd.DataFrame, config: ChiraConfig) -> pd.DataFrame:
+    """Return each policy's total metrics at central storage and efficiency, without CO2.
+
+    Runs the headline scenario on ``conditions`` only; the smoke command uses it on the
+    sample week, which has no emission data.
+    """
+    headline = config.scenarios[0]
+    limits = dispatch_limits(
+        conditions, CURTAILMENT_COLUMN, headline.rule, headline.floor_relaxation_mw
+    )
+    plant = StorageSpec(
+        config.storage.central_energy_mwh,
+        config.storage.pump_mw,
+        config.storage.turbine_mw,
+        config.storage.central_efficiency,
+    )
+    totals = {}
+    for name in config.policies:
+        dispatch = build_policy(name, config.forecast).dispatch(limits, plant)
+        check_dispatch(dispatch, limits, plant)
+        totals[name] = dispatch_metrics(dispatch, plant, {}).loc[TOTAL_LABEL]
+    return pd.DataFrame(totals).T.rename_axis("policy")
+
+
 def _valuations(inputs: ChiraInputs) -> dict[str, Co2Valuation]:
     def pro_rata(displaced: pd.Series) -> pd.Series:
         return co2_avoided(displaced, inputs.thermal, inputs.factors, "pro_rata")

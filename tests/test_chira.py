@@ -10,6 +10,7 @@ from gcstorage.chira import (
     CURTAILMENT_COLUMN,
     METRICS,
     ChiraInputs,
+    central_policies,
     headline_summary,
     run_keys,
     run_one,
@@ -117,3 +118,14 @@ def test_summary_central_lies_inside_both_bands() -> None:
     assert (summary["shape_min"] <= summary["central"] + 1e-9).all()
     assert (summary["central"] <= summary["shape_max"] + 1e-9).all()
     assert (summary["shape_max"] <= summary["grid_max"] + 1e-9).all()
+
+
+def test_central_policies_order_by_foresight_without_co2() -> None:
+    config = small_config()
+    conditions = synthetic_inputs(days=10).conditions[CONFIG.shapes[0]]
+    table = central_policies(conditions, config)
+    assert list(table.index) == list(config.policies)
+    assert not any(name.startswith("co2") for name in table.columns)
+    displaced = table["displaced_gwh"]
+    assert displaced["perfect"] >= displaced["rolling"] - 1e-9
+    assert displaced["rolling"] > 0

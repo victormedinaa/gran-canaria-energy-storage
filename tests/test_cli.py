@@ -23,6 +23,7 @@ def test_smoke_runs_end_to_end_on_sample(tmp_path, monkeypatch: pytest.MonkeyPat
     assert main(["smoke", "--config", str(path), "--figure", str(figure)]) == 0
     assert (tmp_path / "out" / "curtailment_annual.csv").is_file()
     assert (tmp_path / "out" / "run.json").is_file()
+    assert (tmp_path / "out" / "headline.csv").is_file()
     assert figure.is_file()
 
 
