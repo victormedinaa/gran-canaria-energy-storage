@@ -36,6 +36,11 @@ METRICS: Final = (
     "co2_avoided_most_emitting_first_t",
     "equivalent_cycles",
     "losses_gwh",
+    "available_gwh",
+    "spilled_pump_limited_gwh",
+    "spilled_reservoir_full_gwh",
+    "displaceable_gwh",
+    "end_stock_gwh",
 )
 
 
@@ -136,7 +141,7 @@ def run_one(key: RunKey, inputs: ChiraInputs, config: ChiraConfig) -> pd.DataFra
     )
     dispatch = build_policy(key.policy, config.forecast).dispatch(limits, plant)
     check_dispatch(dispatch, limits, plant)
-    metrics = dispatch_metrics(dispatch, plant, _valuations(inputs))
+    metrics = dispatch_metrics(dispatch, limits, plant, _valuations(inputs))
     for name, value in reversed(asdict(key).items()):
         metrics.insert(0, name, value)
     return metrics.reset_index(names=MONTH_LABEL)
@@ -162,7 +167,7 @@ def central_policies(conditions: pd.DataFrame, config: ChiraConfig) -> pd.DataFr
     for name in config.policies:
         dispatch = build_policy(name, config.forecast).dispatch(limits, plant)
         check_dispatch(dispatch, limits, plant)
-        totals[name] = dispatch_metrics(dispatch, plant, {}).loc[TOTAL_LABEL]
+        totals[name] = dispatch_metrics(dispatch, limits, plant, {}).loc[TOTAL_LABEL]
     return pd.DataFrame(totals).T.rename_axis("policy")
 
 
