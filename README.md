@@ -75,9 +75,17 @@ raised to the highest output observed so far; observed PV reached 179.1 MW by Ma
 assumption, because no island figure is published for 2025 or 2026.
 An hour that would exceed its cap is held there and its excess moves to the month's
 other hours in proportion to the shape. Over the headline period 200 hours sit at the
-cap; only May 2026 has energy that fits nowhere (0.6 of 11.5 GWh), which I report as a
-residual instead of inventing hours for it. Source: `results/official_headline/`
-(`annual_comparison.csv`, `calibration_factors.csv`) and `results/official_2025/`.
+cap. May 2026 leaves 0.6 of 11.5 GWh (5.3 %) unplaced, and the cause is the shape, not
+capacity: the central shape has curtailment in only 38 hours of that month and all 38
+are capped, while the high-bound shape places the whole month with no hour capped. The
+guard compares official curtailment with the shape's monthly total before caps (6.7
+times in May 2026, under 10), so May keeps the central shape, and I report the 0.6 GWh
+as a residual instead of moving it to hours the shape gives zero. The `factor` column of
+`calibration_factors.csv` is a different quantity: the level applied to the hours left
+uncapped after water filling. April 2026 shows 13.99 against a pre-cap ratio of 5.5
+because 22 of its 28 curtailed hours are capped; May 2026 has no uncapped hour and no
+factor. Source: `results/official_headline/` (`annual_comparison.csv`,
+`calibration_factors.csv`, `shape_summary.csv`) and `results/official_2025/`.
 
 Monthly totals cannot say which hours carried the energy, so I calibrate three
 interchangeable hourly shapes to the same totals and caps
@@ -296,8 +304,8 @@ flowchart LR
   at it and the rest of the month's total is spread again over the other hours by the
   same shape, repeated until no hour is over (water filling). Energy that fits under no
   cap is reported per month as a residual. Three shapes are interchangeable: the central
-  estimate, which switches to the high bound where it would need a factor above 10
-  (September and October 2025); the high bound; and a neutral shape with equal weight on
+  estimate, which switches to the high bound where official curtailment exceeds 10 times
+  its monthly total before caps (September and October 2025); the high bound; and a neutral shape with equal weight on
   hours whose thermal output is within 40 MW of its floor and whose wind plus PV output
   is at least the month's median.
 - **Replaceable.** Downstream code reads curtailment through a `CurtailmentSource`
