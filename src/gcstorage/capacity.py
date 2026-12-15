@@ -1,10 +1,12 @@
 """Installed wind and PV capacity over time, used to normalise output to capacity factors.
 
-Two variants exist because a sourced, island-level table is available only for some years:
-:class:`TabulatedCapacity` interpolates dated values from a cited table, and
+Three variants exist because a sourced, island-level table is available only for some
+years: :class:`TabulatedCapacity` interpolates dated values from a cited table,
 :class:`ObservedPeakCapacity` uses a rolling high quantile of observed output as an
-effective capacity. Within one fitting period the scale cancels between fit and potential,
-so the choice only matters for capacity growth inside that period.
+effective capacity, and :class:`ObservedFloorCapacity` raises another source to the
+highest output observed so far, for a table carried past its last official year. Within
+one fitting period the scale cancels between fit and potential, so the choice only matters
+for capacity growth inside that period and for the headroom that caps calibration.
 """
 
 from collections.abc import Sequence
@@ -97,3 +99,23 @@ class ObservedPeakCapacity:
             for name in col.VARIABLE_RENEWABLE
         }
         return pd.DataFrame(result, index=observed.index)
+
+
+@dataclass(frozen=True)
+class ObservedFloorCapacity:
+    """Capacity from ``base``, never below the highest output observed up to that hour.
+
+    Output above installed capacity is impossible, so an observed maximum above a carried
+    forward table value shows that capacity was added after the table's date. The floor
+    uses only hours up to the current one.
+    """
+
+    base: CapacitySource
+
+    def hourly(self, observed: pd.DataFrame) -> pd.DataFrame:
+        """Return ``base`` capacity raised to the running maximum of observed output."""
+        capacity = self.base.hourly(observed)
+        for name in col.VARIABLE_RENEWABLE:
+            running_max = observed[name].cummax().reindex(capacity.index)
+            capacity[name] = np.fmax(capacity[name].to_numpy(), running_max.to_numpy())
+        return capacity

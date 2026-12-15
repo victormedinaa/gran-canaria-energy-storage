@@ -32,6 +32,7 @@ class SourceRouteConfig(Frozen):
 
 
 DEFAULT_ROUTES: Final = (SourceRouteConfig(name="visiona", start=date(2010, 1, 1)),)
+MIN_TABLE_POINTS: Final = 2
 
 
 class DataConfig(Frozen):
@@ -80,10 +81,16 @@ class CapacityPointConfig(Frozen):
 class CapacityConfig(Frozen):
     """Which capacity variant normalises output."""
 
-    kind: Literal["observed_peak", "tabulated"] = "observed_peak"
+    kind: Literal["observed_peak", "tabulated", "tabulated_observed_floor"] = "observed_peak"
     window_days: int = Field(90, gt=0)
     quantile: float = Field(0.995, gt=0, le=1)
     points: tuple[CapacityPointConfig, ...] = ()
+
+    @model_validator(mode="after")
+    def _tables_have_points(self) -> "CapacityConfig":
+        if self.kind != "observed_peak" and len(self.points) < MIN_TABLE_POINTS:
+            raise ValueError(f"capacity kind {self.kind} needs at least two dated points")
+        return self
 
 
 FloorPeriod = Literal["season", "month"]

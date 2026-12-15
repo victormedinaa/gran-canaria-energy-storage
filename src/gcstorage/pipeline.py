@@ -17,7 +17,12 @@ from gcstorage.calibration import (
     guard_sensitivity,
     renewable_headroom,
 )
-from gcstorage.capacity import CapacitySource, ObservedPeakCapacity, TabulatedCapacity
+from gcstorage.capacity import (
+    CapacitySource,
+    ObservedFloorCapacity,
+    ObservedPeakCapacity,
+    TabulatedCapacity,
+)
 from gcstorage.conditions import hourly_conditions
 from gcstorage.config import CapacityConfig, DataConfig, RunConfig, SiteConfig
 from gcstorage.crosscheck import compare_sources
@@ -105,9 +110,12 @@ def load_weather(data: DataConfig, archive: Era5Archive) -> pd.DataFrame:
 
 def build_capacity(config: CapacityConfig) -> CapacitySource:
     """Return the capacity variant named in the config."""
-    if config.kind == "tabulated":
-        return TabulatedCapacity(tuple(point.to_point() for point in config.points))
-    return ObservedPeakCapacity(config.window_days, config.quantile)
+    if config.kind == "observed_peak":
+        return ObservedPeakCapacity(config.window_days, config.quantile)
+    table = TabulatedCapacity(tuple(point.to_point() for point in config.points))
+    if config.kind == "tabulated_observed_floor":
+        return ObservedFloorCapacity(table)
+    return table
 
 
 def days_of(data: DataConfig) -> list[date]:
