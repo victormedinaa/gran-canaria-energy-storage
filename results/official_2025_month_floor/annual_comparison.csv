@@ -1,8 +1,8 @@
 year,months,series,gwh,share_of_potential,observed_renewable_gwh,ratio_to_official
-2025,12,official e·sios total (2202),214.9363,0.1922,903.3207,1.0000
-2025,12,raw estimate low,6.9243,0.0076,903.3207,0.0322
-2025,12,raw estimate central,66.8971,0.0690,903.3207,0.3112
-2025,12,raw estimate high,192.2562,0.1755,903.3207,0.8945
-2025,12,calibrated estimate,214.9363,0.1922,903.3207,1.0000
-2025,12,calibration residual,0.0000,,903.3207,0.0000
-2025,12,press figure,215.0000,0.1920,903.3207,1.0003
+2025,12,official e·sios total (2202),214.9363,0.1923,902.7345,1.0000
+2025,12,raw estimate low,6.9140,0.0076,902.7345,0.0322
+2025,12,raw estimate central,66.8818,0.0690,902.7345,0.3112
+2025,12,raw estimate high,192.3944,0.1757,902.7345,0.8951
+2025,12,calibrated estimate,214.9363,0.1923,902.7345,1.0000
+2025,12,calibration residual,0.0000,,902.7345,0.0000
+2025,12,press figure,215.0000,0.1920,902.7345,1.0003
