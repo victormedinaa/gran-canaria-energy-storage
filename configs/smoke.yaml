@@ -1,0 +1,23 @@
+name: smoke
+output_dir: results/smoke
+data:
+  source: visiona
+  cache_dir: data/sample
+  start: 2024-06-01
+  end: 2024-06-07
+  wind_sites: &sites
+    - {name: era5_east, latitude: 28.00, longitude: -15.40}
+    - {name: era5_southeast, latitude: 27.75, longitude: -15.50}
+  pv_sites: *sites
+capacity:
+  kind: observed_peak
+  window_days: 7
+  quantile: 0.995
+curtailment:
+  floor_quantile: 0.05
+  margins_mw: [20.0, 40.0, 80.0]
+  central_margin_mw: 40.0
+  curve_quantiles: [0.25, 0.5, 0.75]
+  wind_bin_width_ms: 0.5
+  min_bin_hours: 2
+  min_ghi_wm2: 100.0

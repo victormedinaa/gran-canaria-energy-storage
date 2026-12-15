@@ -1,0 +1,57 @@
+"""Run metadata written next to every output: config, git SHA and package versions."""
+
+import json
+import platform
+import subprocess
+from datetime import UTC, datetime
+from importlib import metadata
+from pathlib import Path
+
+from pydantic import BaseModel
+
+PACKAGES = ("gcstorage", "numpy", "pandas", "pyarrow", "pydantic", "httpx", "matplotlib")
+
+
+def git_sha(repo_dir: Path) -> str:
+    """Return the current commit SHA with a ``-dirty`` suffix, or ``unknown`` outside git."""
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=repo_dir, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return f"{sha}-dirty" if status else sha
+
+
+def write_run_metadata(output_dir: Path, config: BaseModel) -> Path:
+    """Write ``run.json`` with the resolved config and environment.
+
+    The estimate uses no random numbers, so no seed is recorded; the hold-out split is by
+    day parity.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    record = {
+        "written_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_sha": git_sha(Path.cwd()),
+        "python": platform.python_version(),
+        "packages": {name: _version(name) for name in PACKAGES},
+        "randomness": "none; hold-out split by day-of-year parity",
+        "config": json.loads(config.model_dump_json()),
+    }
+    path = output_dir / "run.json"
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _version(package: str) -> str:
+    try:
+        return metadata.version(package)
+    except metadata.PackageNotFoundError:
+        return "not installed"

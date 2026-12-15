@@ -1,0 +1,220 @@
+"""Command-line interface ``gcstorage``."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+from dotenv import load_dotenv
+
+from gcstorage.cache import RawCache
+from gcstorage.config import RunConfig, load_config
+from gcstorage.download import day_range, download_days, last_good_day
+from gcstorage.errors import GcStorageError, NoValidCurveError
+from gcstorage.http import RetryPolicy
+from gcstorage.pipeline import (
+    load_hourly,
+    run_curtailment,
+    to_sites,
+    weather_window,
+    write_window_figure,
+)
+from gcstorage.reconcile import load_references, reconcile_year
+from gcstorage.sources import build_generation_source, build_http
+from gcstorage.visiona import VisionaSource
+from gcstorage.weather import Era5Archive
+
+logger = logging.getLogger("gcstorage")
+
+SMOKE_CONFIG = Path("configs/smoke.yaml")
+HEADLINE_CONFIG = Path("configs/headline.yaml")
+REFERENCE_TABLE = Path("configs/reference_annual.yaml")
+SMOKE_FIGURE = Path("docs/figures/smoke_curtailment.png")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Parse arguments, run one subcommand and return the process exit code."""
+    args = build_parser().parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    load_dotenv(override=False)
+    try:
+        args.handler(args)
+    except (GcStorageError, FileNotFoundError) as error:
+        logger.error("%s", error)
+        return 1
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Return the argument parser with every subcommand."""
+    parser = argparse.ArgumentParser(
+        prog="gcstorage",
+        description="Observed Gran Canaria generation, ERA5 weather and an hourly "
+        "curtailment estimate with its range.",
+    )
+    commands = parser.add_subparsers(required=True, metavar="COMMAND")
+    _add_smoke(commands)
+    _add_download(commands)
+    _add_curtailment(commands)
+    _add_reconcile(commands)
+    _add_last_day(commands)
+    return parser
+
+
+def _add_smoke(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    smoke = commands.add_parser(
+        "smoke", help="run the curtailment estimate on the committed one-week sample"
+    )
+    smoke.add_argument("--config", type=Path, default=SMOKE_CONFIG, help="run config (YAML)")
+    smoke.add_argument("--figure", type=Path, default=SMOKE_FIGURE, help="output figure path")
+    smoke.set_defaults(handler=_smoke)
+
+
+def _add_download(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    download = commands.add_parser(
+        "download", help="fill the local cache with observations and ERA5 weather"
+    )
+    download.add_argument("--config", type=Path, default=HEADLINE_CONFIG, help="run config")
+    download.add_argument(
+        "--start", type=date.fromisoformat, help="first local day (overrides config)"
+    )
+    download.add_argument(
+        "--end", type=date.fromisoformat, help="last local day (overrides config)"
+    )
+    download.add_argument("--stride", type=int, default=1, help="download every N-th day")
+    download.add_argument(
+        "--only",
+        choices=("all", "generation", "weather"),
+        default="all",
+        help="restrict the download to one kind of data",
+    )
+    download.add_argument(
+        "--min-interval", type=float, default=1.0, help="seconds between request starts"
+    )
+    download.set_defaults(handler=_download)
+
+
+def _add_curtailment(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    curtailment = commands.add_parser(
+        "curtailment", help="estimate hourly curtailment from the cache for a config"
+    )
+    curtailment.add_argument("--config", type=Path, default=HEADLINE_CONFIG, help="run config")
+    curtailment.set_defaults(handler=_curtailment)
+
+
+def _add_reconcile(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    reconcile = commands.add_parser(
+        "reconcile", help="compare annualised cached data with published annual totals"
+    )
+    reconcile.add_argument("--year", type=int, required=True, help="calendar year")
+    reconcile.add_argument("--stride", type=int, default=1, help="use every N-th cached day")
+    reconcile.add_argument("--end", type=date.fromisoformat, help="last day if the year is partial")
+    reconcile.add_argument("--config", type=Path, default=HEADLINE_CONFIG, help="run config")
+    reconcile.add_argument(
+        "--references", type=Path, default=REFERENCE_TABLE, help="reference table"
+    )
+    reconcile.add_argument("--output-dir", type=Path, default=Path("results/reconcile"))
+    reconcile.set_defaults(handler=_reconcile)
+
+
+def _add_last_day(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    last_day = commands.add_parser(
+        "last-day", help="binary-search the last day the visiona service still serves"
+    )
+    last_day.add_argument("--good", type=date.fromisoformat, required=True, help="a valid day")
+    last_day.add_argument("--bad", type=date.fromisoformat, required=True, help="an invalid day")
+    last_day.add_argument("--cache-dir", type=Path, default=Path("data/cache"))
+    last_day.set_defaults(handler=_last_day)
+
+
+def _smoke(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    run = run_curtailment(config)
+    figure = write_window_figure(run, config, args.figure)
+    table = run.annual[
+        [
+            "hours",
+            "observed_renewable_gwh",
+            "curtailment_low_gwh",
+            "curtailment_central_gwh",
+            "curtailment_high_gwh",
+        ]
+    ]
+    sys.stdout.write(
+        "One-week smoke sample; curtailment model fitted on this week only, not a result.\n"
+    )
+    sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
+    sys.stdout.write(f"outputs: {config.output_dir}  figure: {figure}\n")
+
+
+def _download(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    start = args.start or config.data.start
+    end = args.end or config.data.end
+    policy = RetryPolicy(min_interval_s=args.min_interval)
+    if args.only in ("all", "generation"):
+        source = build_generation_source(config.data.source, config.data.cache_dir, policy)
+        report = download_days(source, day_range(start, end, args.stride))
+        logger.info(
+            "generation: %d fetched, %d already cached, %d invalid, %d failed",
+            len(report.fetched),
+            len(report.skipped),
+            len(report.invalid),
+            len(report.failed),
+        )
+        if report.invalid:
+            logger.warning("invalid days: %s", ", ".join(map(str, report.invalid[:20])))
+    if args.only in ("all", "weather"):
+        _download_weather(config, start, end, policy)
+
+
+def _download_weather(config: RunConfig, start: date, end: date, policy: RetryPolicy) -> None:
+    archive = Era5Archive(RawCache(config.data.cache_dir), build_http(policy))
+    first, last = weather_window(start, end)
+    for site in to_sites((*config.data.wind_sites, *config.data.pv_sites)):
+        archive.fetch(site, first, last)
+    logger.info("weather cached for %s to %s", first, last)
+
+
+def _curtailment(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    run = run_curtailment(config)
+    sys.stdout.write(run.annual.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
+    if run.comparison is not None:
+        sys.stdout.write(run.comparison.T.to_string() + "\n")
+
+
+def _reconcile(args: argparse.Namespace) -> None:
+    config = load_config(args.config)
+    references = load_references(args.references)
+    if args.year not in references:
+        raise GcStorageError(f"no reference figures for {args.year} in {args.references}")
+    last = args.end or date(args.year, 12, 31)
+    source = build_generation_source(config.data.source, config.data.cache_dir)
+    hourly = load_hourly(source, day_range(date(args.year, 1, 1), last, args.stride))
+    table = reconcile_year(hourly, references[args.year])
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    path = args.output_dir / f"units_{args.year}.csv"
+    table.to_csv(path, index=False, float_format="%.4f")
+    with pd.option_context("display.width", 120):
+        sys.stdout.write(table.to_string(index=False) + "\n")
+    sys.stdout.write(f"written: {path}\n")
+
+
+def _last_day(args: argparse.Namespace) -> None:
+    source = VisionaSource(RawCache(args.cache_dir), build_http(RetryPolicy()))
+
+    def is_valid(day: date) -> bool:
+        try:
+            source.fetch(day)
+        except NoValidCurveError:
+            return False
+        return True
+
+    sys.stdout.write(f"last valid day: {last_good_day(is_valid, args.good, args.bad)}\n")
