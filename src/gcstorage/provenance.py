@@ -30,8 +30,8 @@ def git_sha(repo_dir: Path) -> str:
     return f"{sha}-dirty" if status else sha
 
 
-def write_run_metadata(output_dir: Path, config: BaseModel) -> Path:
-    """Write ``run.json`` with the resolved config and environment.
+def write_run_metadata(output_dir: Path, config: BaseModel, name: str = "run.json") -> Path:
+    """Write ``name`` (default ``run.json``) with the resolved config and environment.
 
     The estimate uses no random numbers, so no seed is recorded; the hold-out split is by
     alternate days.
@@ -45,7 +45,7 @@ def write_run_metadata(output_dir: Path, config: BaseModel) -> Path:
         "randomness": "none; hold-out split by alternate days",
         "config": json.loads(config.model_dump_json()),
     }
-    path = output_dir / "run.json"
+    path = output_dir / name
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return path
 

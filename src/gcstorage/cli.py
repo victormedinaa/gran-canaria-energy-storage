@@ -24,6 +24,7 @@ from gcstorage.pipeline import (
     weather_window,
     write_window_figure,
 )
+from gcstorage.provenance import write_run_metadata
 from gcstorage.reconcile import load_references, reconcile_year
 from gcstorage.sources import build_generation_source, build_http
 from gcstorage.visiona import VisionaSource
@@ -202,6 +203,7 @@ def _reconcile(args: argparse.Namespace) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     path = args.output_dir / f"units_{args.year}.csv"
     table.to_csv(path, index=False, float_format="%.4f")
+    write_run_metadata(args.output_dir, config, f"run_{args.year}.json")
     with pd.option_context("display.width", 120):
         sys.stdout.write(table.to_string(index=False) + "\n")
     sys.stdout.write(f"written: {path}\n")
