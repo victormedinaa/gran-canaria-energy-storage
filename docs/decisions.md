@@ -136,3 +136,14 @@ range.
 `ESIOS_TOKEN` comes from the environment (`.env` is git-ignored; `.env.example` is
 committed). `SecretToken` redacts the value in `str`, `repr`, log lines and exception
 messages; a test checks that a forced failure leaks the token nowhere.
+
+## 10. One interface for later policies
+
+Context: two later policies, pumped storage and rescheduling of desalination load, will
+both consume the curtailment estimate.
+
+Choice: `HourlyConditions` carries, per UTC hour, the curtailment band, demand, thermal
+output and the estimated thermal floor, built from any `CurtailmentSource`. The hourly
+output file `curtailment_hourly.csv.gz` holds the same columns. A desalination fleet
+input will be a separate source beside `GenerationSource`; nothing in the current layer
+assumes generation is the only input.

@@ -142,7 +142,8 @@ flowchart LR
   hourly envelope over the nine variants.
 - **Replaceable.** Downstream code reads curtailment through a `CurtailmentSource`
   interface; an official hourly series loads through `RecordedCurtailment` without
-  other changes.
+  other changes. `HourlyConditions` pairs the band with demand, thermal output and the
+  thermal floor for each hour, which is what a dispatch policy will consume.
 
 Design choices, sources and evidence are in [docs/decisions.md](docs/decisions.md).
 
