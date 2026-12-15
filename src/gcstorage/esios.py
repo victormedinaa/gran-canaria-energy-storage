@@ -91,6 +91,7 @@ class EsiosSource:
         self._cache = cache
         self._http = http
         self._token = token
+        self._parsed_months: dict[date, pd.DataFrame] = {}
 
     @staticmethod
     def cache_key(indicator: int, month: date) -> str:
@@ -135,18 +136,24 @@ class EsiosSource:
         if not self.is_cached(day):
             raise MissingCacheError(
                 f"no cached e·sios data for {day} under {self._cache.root}; run "
-                f"`uv run gcstorage download --source esios --start {day} --end {day}`"
+                f"`uv run gcstorage download --start {day} --end {day}` with a config whose "
+                f"source for that date is esios"
             )
-        month = _month_start(day)
-        series = {
-            name: parse_indicator_body(
-                self._cache.read(self.cache_key(indicator, month)), GRAN_CANARIA_GEO_ID
-            )
-            for name, indicator in INDICATORS.items()
-        }
-        frame = pd.DataFrame(series).fillna({col.HYDRO: 0.0, col.GAS_TURBINE: 0.0})
-        selected: pd.DataFrame = frame.loc[local_dates(frame.index) == day, list(col.POWER_COLUMNS)]
+        frame = self._month_frame(_month_start(day))
+        selected: pd.DataFrame = frame.loc[local_dates(frame.index) == day]
         return selected
+
+    def _month_frame(self, month: date) -> pd.DataFrame:
+        if month not in self._parsed_months:
+            series = {
+                name: parse_indicator_body(
+                    self._cache.read(self.cache_key(indicator, month)), GRAN_CANARIA_GEO_ID
+                )
+                for name, indicator in INDICATORS.items()
+            }
+            frame = pd.DataFrame(series).fillna({col.HYDRO: 0.0, col.GAS_TURBINE: 0.0})
+            self._parsed_months[month] = frame[list(col.POWER_COLUMNS)]
+        return self._parsed_months[month]
 
     def _keys(self, day: date) -> list[str]:
         month = _month_start(day)
