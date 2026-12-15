@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 from pydantic import BaseModel
 
-PACKAGES = ("gcstorage", "numpy", "pandas", "pyarrow", "pydantic", "httpx", "matplotlib")
+PACKAGES = ("gcstorage", "numpy", "pandas", "pyarrow", "pydantic", "httpx", "matplotlib", "scipy")
 OUTPUT_PATHS = (":(exclude)results", ":(exclude)docs/figures")
 
 
