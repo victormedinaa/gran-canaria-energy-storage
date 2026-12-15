@@ -15,4 +15,5 @@ build/
 data/cache/
 data/raw/
 results/*
-!results/.gitkeep
+!results/reconcile/
+!results/curtailment_2025_sampled/
