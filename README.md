@@ -356,6 +356,32 @@ off-peak hours, which include the night.
 
 ## The lever the Cabildo controls versus storage it does not
 
+**Once Chira runs, the curtailment it leaves is limited more by the thermal must-run
+floor than by storage size or flexible demand.** Of the 68.2 GWh Chira leaves unpumped
+at the central point under perfect foresight, 21.4 GWh (31 %) arrives in hours where
+thermal output is at or below its seasonal floor, 33.1 GWh (49 %) within 30 MW above it
+and 12.1 GWh (18 %) within 30 to 60 MW; 1.6 GWh (2 %) arrives with more room than that
+(`results/chira/residual_spill_by_floor_gap.csv`). Part of that pattern is built in,
+because the calibrated curtailment is placed on hours with thermal output near its
+floor. What decides it is that 54.4 of the 68.2 GWh is spilled with the reservoir full:
+the turbine can only empty the reservoir into thermal output above the floor. The levers
+compare as follows at the central point, on the same inputs (`results/chira/runs.csv`,
+`results/desalination/combined.csv`):
+
+| Beyond Chira alone (218.2 GWh displaced) | Displaced in all, GWh | Gain, GWh | Spilled with the reservoir full, GWh |
+|---|---:|---:|---:|
+| Storage 3.6 GWh instead of 3.5 GWh | 219.5 | 1.3 | 52.7 |
+| Island desalination, 10 % spare, one programme over both | 221.9 | 3.7 | |
+| Scenario: must-run floor lowered by 30 MW | 231.1 | 12.9 | 37.2 |
+| Scenario: must-run floor lowered by 60 MW | 239.6 | 21.4 | 25.9 |
+| Scenario: Chira counts toward the synchronous floor | 250.4 | 32.3 | 11.4 |
+
+The last three rows are scenarios, not options anyone has costed: REE does not publish
+the synchronous rule, so a lower floor is a hypothesis about how the operator could run
+the island, and the floor itself is my estimate (`docs/decisions.md` section 32). Within
+the model, a 30 MW lower floor is worth more than three times what the island's
+desalination adds and about ten times a 0.1 GWh larger reservoir.
+
 **Counterfactual: Salto de Chira is not operating. Desalination: scenario study.** Run
 after Chira, desalination absorbs little of what Chira spills, because both want the
 same hours. Under perfect foresight each order is solved lexicographically: the first

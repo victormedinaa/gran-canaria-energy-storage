@@ -689,3 +689,24 @@ it 212.11 + 9.74 GWh and the desalination-first optimum 207.42 + 14.43 GWh, so C
 gives up 0.75 to 0.84 GWh per GWh gained by the load. The remaining 2.05 GWh gap comes
 from curtailment moved from Chira's pump to lossless shifting, which saves Chira's
 round-trip loss on it.
+
+## 32. What limits the curtailment Chira leaves
+
+Question: once Chira runs, is the remaining curtailment limited by storage, by flexible
+demand or by the thermal must-run floor?
+
+Options: compare the levers by their gain in displaced energy on the same inputs; or
+locate the residual spill against the floor hour by hour. I report both.
+`gcstorage chira` writes `results/chira/residual_spill_by_floor_gap.csv`: Chira's
+unpumped curtailment at the central point (headline rule, central shape, 3.5 GWh, 0.75,
+perfect foresight) by the observed hour's thermal output minus its seasonal floor, in
+bands at or below the floor, 0 to 30, 30 to 60 and over 60 MW. The bands match the two
+must-run relaxation scenarios.
+
+Consequence: 21.4 of 68.2 GWh arrives at or below the floor and 54.5 GWh within 30 MW of
+it. The co-location is partly by construction, since the calibration places curtailment
+on hours near the floor, so the comparison of levers carries the conclusion: against
+218.2 GWh for Chira alone, 0.1 GWh more storage adds 1.3 GWh, the island's desalination
+at 10 % spare 3.7 GWh, and the floor scenarios 12.9, 21.4 and 32.3 GWh. The floor
+scenarios are labelled scenarios because the rule is unpublished.
+
