@@ -284,7 +284,7 @@ Energy balance for the island fleet at central values, GWh (`headline_summary.cs
 | Thermal energy above the floor, displaceable | 1,496.9 | 1,496.9 | 1,496.9 |
 
 Available equals absorbed plus both spills, absorbed equals net displaced plus induced
-curtailment, and net displaced equals reduced minus added, in every one of the 432 runs
+curtailment, and net displaced equals reduced minus added, in every one of the 504 runs
 and every month, to the 0.0001 GWh rounding of the file. Spare power is the binding
 limit: 96 % of the curtailment arrives above it. The greedy rule cannot see whether
 thermal room will come after it raises load, so on some days it has to cut load where
@@ -460,7 +460,7 @@ uv run gcstorage chira
 uv run gcstorage chira-forecasts
 
 # Desalination rescheduling, scenario study, on the same inputs as Chira
-# 432 runs and Figure 2, about 2 min 40 s on a laptop CPU
+# 504 runs and Figure 2, about 3 min 20 s on a laptop CPU
 uv run gcstorage desalination
 # Chira and desalination in both orders and jointly, 84 pairs, about 1 min 50 s
 uv run gcstorage desalination-combined
