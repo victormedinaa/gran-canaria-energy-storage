@@ -1,0 +1,132 @@
+"""Validated run configuration loaded from YAML."""
+
+from datetime import date
+from pathlib import Path
+from typing import Literal, Self
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from gcstorage.capacity import CapacityPoint
+
+
+class Frozen(BaseModel):
+    """Base model: immutable and strict about unknown keys."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class SiteConfig(Frozen):
+    """A weather site; ERA5 values come from the grid cell containing it."""
+
+    name: str
+    latitude: float = Field(ge=27.5, le=28.5)
+    longitude: float = Field(ge=-16.0, le=-15.0)
+
+
+class DataConfig(Frozen):
+    """Where observations and weather come from and which days to use."""
+
+    source: Literal["visiona", "esios"] = "visiona"
+    cache_dir: Path = Path("data/cache")
+    start: date
+    end: date
+    wind_sites: tuple[SiteConfig, ...]
+    pv_sites: tuple[SiteConfig, ...]
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.end < self.start:
+            raise ValueError("data.end is before data.start")
+        return self
+
+
+class CapacityPointConfig(Frozen):
+    """A sourced capacity value."""
+
+    on: date
+    wind_mw: float = Field(gt=0)
+    solar_pv_mw: float = Field(gt=0)
+    source: str
+
+    def to_point(self) -> CapacityPoint:
+        """Return the domain value object."""
+        return CapacityPoint(self.on, self.wind_mw, self.solar_pv_mw, self.source)
+
+
+class CapacityConfig(Frozen):
+    """Which capacity variant normalises output."""
+
+    kind: Literal["observed_peak", "tabulated"] = "observed_peak"
+    window_days: int = Field(90, gt=0)
+    quantile: float = Field(0.995, gt=0, le=1)
+    points: tuple[CapacityPointConfig, ...] = ()
+
+
+class CurtailmentConfig(Frozen):
+    """Calibration criterion and uncertainty settings of the curtailment estimate.
+
+    Attributes
+    ----------
+    floor_quantile
+        Quantile of hourly thermal output, per year and season, taken as the thermal floor.
+    margins_mw
+        Margins above the floor; an hour is unconstrained when thermal output exceeds
+        floor plus margin. Every margin is one variant of the criterion.
+    central_margin_mw
+        The margin used for the central estimate; must be one of ``margins_mw``.
+    curve_quantiles
+        Low, central and high quantiles of capacity factor per wind-speed bin and of the
+        PV performance ratio on unconstrained hours.
+    """
+
+    floor_quantile: float = Field(0.05, gt=0, lt=1)
+    margins_mw: tuple[float, ...] = (20.0, 40.0, 80.0)
+    central_margin_mw: float = 40.0
+    curve_quantiles: tuple[float, float, float] = (0.25, 0.5, 0.75)
+    wind_bin_width_ms: float = Field(0.5, gt=0)
+    min_bin_hours: int = Field(5, gt=0)
+    min_ghi_wm2: float = Field(100.0, ge=0)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.central_margin_mw not in self.margins_mw:
+            raise ValueError("central_margin_mw must be one of margins_mw")
+        low, central, high = self.curve_quantiles
+        if not 0 < low <= central <= high < 1:
+            raise ValueError("curve_quantiles must satisfy 0 < low <= central <= high < 1")
+        return self
+
+
+class ReferenceConfig(Frozen):
+    """A published curtailment figure to compare against."""
+
+    year: int
+    curtailment_gwh: float = Field(gt=0)
+    share_of_potential: float = Field(gt=0, lt=1)
+    citation: str
+
+
+class RunConfig(Frozen):
+    """Top-level configuration of a curtailment run."""
+
+    name: str
+    output_dir: Path
+    data: DataConfig
+    capacity: CapacityConfig = CapacityConfig()
+    curtailment: CurtailmentConfig = CurtailmentConfig()
+    reference: ReferenceConfig | None = None
+
+
+def load_config(path: Path) -> RunConfig:
+    """Read and validate a YAML run configuration.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``path`` does not exist.
+    pydantic.ValidationError
+        If the content does not match :class:`RunConfig`.
+    """
+    with path.open(encoding="utf-8") as handle:
+        return RunConfig.model_validate(yaml.safe_load(handle))
