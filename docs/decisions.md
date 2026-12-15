@@ -645,8 +645,10 @@ night-time curtailment, and it displaces less than the flat baseline.
 Choice: three orders at central fleet values with one policy family for both assets:
 Chira first, desalination first, and one perfect-foresight linear programme over both
 with shared rows `pump + raise <= curtailment` and `turbine + cut <= room`. The joint
-programme is an upper bound for the pair; both sequential perfect-foresight orders are
-feasible for it.
+programme is an upper bound only over schedules in which the load rises only on
+curtailment and falls only on thermal room; both lexicographic orders are feasible for it.
+A load cut at the floor whose induced curtailment Chira then pumps is physically possible
+and excluded.
 
 Accounting (`results/desalination/combined.csv`): net absorbed is Chira's pumping plus
 the load's absorption less curtailment the load induced, and never exceeds the
@@ -667,6 +669,8 @@ version. Greedy and rolling stay sequential: they have no optimum to hold.
 
 Consequence, island fleet at central values: Chira first now displaces 219.80 GWh
 (1.65 GWh by desalination), up 1.05 GWh from the sequential 218.75 GWh, and desalination
-first 221.85 GWh, the joint optimum. The remaining 2.05 GWh gap is lossless shifting:
-the joint programme trades 6.05 GWh of Chira's displacement for 8.09 GWh of the load's,
-a ratio of 0.75, Chira's round-trip efficiency.
+first 221.85 GWh, the joint optimum. Only the total is unique: the joint optimum splits
+it 212.11 + 9.74 GWh and the desalination-first optimum 207.42 + 14.43 GWh, so Chira
+gives up 0.75 to 0.84 GWh per GWh gained by the load. The remaining 2.05 GWh gap comes
+from curtailment moved from Chira's pump to lossless shifting, which saves Chira's
+round-trip loss on it.

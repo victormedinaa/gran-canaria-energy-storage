@@ -374,14 +374,17 @@ Of the 68.2 GWh Chira leaves unpumped at the central point (13.8 GWh above its p
 rating and 54.4 GWh with the reservoir full or not pumped), desalination at 10 % spare
 capacity absorbs 1.65 GWh under perfect foresight: 0.81 GWh of the first and 0.84 GWh of
 the second, split per hour pro rata. The greedy rule absorbs 3.00 GWh but has to give
-2.62 GWh back as induced curtailment, because Chira's turbine has already used the
+2.61 GWh back as induced curtailment, because Chira's turbine has already used the
 thermal room in the hours after. The council's plants alone absorb 0.34 GWh of it.
 
-The order matters by 2.05 GWh. Desalination first displaces 221.85 GWh in all, the same
-as one programme over both, and Chira first 219.80 GWh. The gap comes from lossless
-shifting: the joint programme gives up 6.05 GWh of Chira's displacement to let
-desalination displace 8.09 GWh more, a ratio of 0.75, which is Chira's round-trip
-efficiency. My first version solved the orders sequentially and kept whatever Chira
+The order matters by 2.05 GWh. Desalination first and one programme over both reach
+the same 221.85 GWh, against 219.80 GWh with Chira first. Only that total is unique; its
+split between the two assets is not. The joint optimum has Chira at 212.11 GWh and
+desalination at 9.74 GWh, the desalination-first optimum 207.42 and 14.43 GWh. Against
+Chira first, Chira gives up 6.05 or 10.74 GWh for 8.09 or 12.78 GWh more from
+desalination, a ratio of 0.75 to 0.84 across these two equally good splits. The gain
+comes from curtailment moved from Chira's pump to desalination, which shifts it without
+the quarter of each MWh that Chira's round trip loses. My first version solved the orders sequentially and kept whatever Chira
 optimum the solver returned. Among equal optima, that one left desalination 1.05 GWh
 less room, which made the order effect look like 3.0 GWh. Over the three shapes and
 both baselines, combined displacement spans 217.2 to 228.7 GWh with Chira first and
