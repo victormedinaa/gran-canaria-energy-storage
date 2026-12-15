@@ -1,2 +1,2 @@
 year,hours,curtailment_low_gwh,curtailment_central_gwh,curtailment_high_gwh,observed_renewable_gwh,share_low,share_central,share_high
-2025,8745,5.7924,56.4243,187.2593,900.7972,0.0064,0.0589,0.1721
+2025,8745,5.3138,59.6019,186.8095,900.7972,0.0059,0.0621,0.1718

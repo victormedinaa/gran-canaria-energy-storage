@@ -1,2 +1,2 @@
 year,hours_covered,annualisation_factor,annualised_low_gwh,annualised_central_gwh,annualised_high_gwh,published_gwh,estimate_share_low,estimate_share_central,estimate_share_high,published_share,central_over_published,verdict,citation
-2025,8745,1.0017,5.8024,56.5211,187.5805,215.0000,0.0064,0.0589,0.1721,0.1920,0.2629,published figure above estimated range,"Cabildo de Gran Canaria report on 2025 curtailment, not public; figures as reported by Canarias7 (2026-09-28) and Energias Renovables (2026-09-18)"
+2025,8745,1.0017,5.3230,59.7041,187.1299,215.0000,0.0059,0.0621,0.1718,0.1920,0.2777,published figure above estimated range,"Cabildo de Gran Canaria report on 2025 curtailment, not public; figures as reported by Canarias7 (2026-09-28) and Energias Renovables (2026-09-18)"
