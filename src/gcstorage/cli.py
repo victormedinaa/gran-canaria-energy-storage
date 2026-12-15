@@ -18,7 +18,7 @@ from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.errors import GcStorageError, NoValidCurveError
 from gcstorage.esios import TOKEN_VARIABLE
 from gcstorage.http import RetryPolicy
-from gcstorage.official import OfficialCurtailmentArchive
+from gcstorage.official import OfficialCurtailmentArchive, annual_totals
 from gcstorage.pipeline import (
     load_hourly,
     load_official,
@@ -287,8 +287,11 @@ def _official_series(args: argparse.Namespace) -> None:
     window = official.loc[(official.index >= first) & (official.index <= last)]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     window.to_csv(args.output, float_format="%.2f")
-    sys.stdout.write(window.to_string() + "\n")
-    sys.stdout.write(f"written: {args.output}\n")
+    annual_path = args.output.with_name("annual_mwh.csv")
+    annual = annual_totals(window)
+    annual.to_csv(annual_path, float_format="%.4f")
+    sys.stdout.write(window.to_string() + "\n" + annual.to_string() + "\n")
+    sys.stdout.write(f"written: {args.output} and {annual_path}\n")
 
 
 def _crosscheck(args: argparse.Namespace) -> None:

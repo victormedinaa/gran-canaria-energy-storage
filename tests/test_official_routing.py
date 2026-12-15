@@ -8,7 +8,7 @@ import pytest
 from gcstorage.cache import RawCache
 from gcstorage.errors import CoverageError, MissingCacheError
 from gcstorage.esios import GRAN_CANARIA_GEO_ID
-from gcstorage.official import OFFICIAL_INDICATORS, OfficialCurtailmentArchive
+from gcstorage.official import OFFICIAL_INDICATORS, OfficialCurtailmentArchive, annual_totals
 from gcstorage.secrets import SecretToken
 from gcstorage.sources import DateRoutedSource, SourceRoute
 from tests.helpers import instant_http
@@ -72,3 +72,18 @@ def test_routed_source_sends_each_day_to_its_route() -> None:
     assert esios.fetched == [date(2025, 3, 1)]
     with pytest.raises(CoverageError):
         routed.observations(date(2018, 12, 31))
+
+
+def test_annual_totals_sum_months_and_share_of_balance() -> None:
+    monthly = pd.DataFrame(
+        {
+            "rtt_mwh": [1.0, 0.0, 3.0],
+            "balance_mwh": [9.0, 10.0, 7.0],
+            "total_mwh": [10.0, 10.0, 10.0],
+        },
+        index=pd.Index(["2025-11", "2025-12", "2026-01"], name="month"),
+    )
+    table = annual_totals(monthly)
+    assert table.loc["2025", "months"] == 2
+    assert table.loc["2025", "balance_share"] == pytest.approx(0.95)
+    assert table.loc["2026", "rtt_mwh"] == 3.0

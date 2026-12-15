@@ -108,3 +108,18 @@ def local_month_labels(index: pd.DatetimeIndex) -> pd.Index:
     hourly data are grouped by Canary local month.
     """
     return month_labels(index, col.LOCAL_TZ)
+
+
+def annual_totals(monthly: pd.DataFrame) -> pd.DataFrame:
+    """Sum monthly ERNI per calendar year and add the share booked as balance.
+
+    Columns: ``months``, ``rtt_mwh``, ``balance_mwh``, ``total_mwh`` and
+    ``balance_share`` (``balance_mwh / total_mwh``). Partial years sum the months present.
+    """
+    years = pd.Index([label[:4] for label in monthly.index], name="year")
+    grouped = monthly[list(OFFICIAL_INDICATORS)].groupby(years.to_numpy())
+    table = grouped.sum()
+    table.insert(0, "months", grouped.size())
+    table["balance_share"] = table["balance_mwh"] / table["total_mwh"]
+    table.index.name = "year"
+    return table
