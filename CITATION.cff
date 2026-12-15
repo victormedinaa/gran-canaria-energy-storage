@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it as below.
+title: "gran-canaria-energy-storage: curtailment estimate and pumped-storage counterfactual for Gran Canaria"
+type: software
+authors:
+  - family-names: Medina
+    given-names: Victor
+license: MIT
+repository-code: https://github.com/victormedinaa/gran-canaria-energy-storage
+version: 0.1.0
+date-released: 2026-12-15
+keywords:
+  - curtailment
+  - pumped storage
+  - island power system
+  - Gran Canaria
+  - ERA5
