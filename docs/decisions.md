@@ -436,9 +436,11 @@ variants relax that: `counts_toward_floor` lets the turbine displace all thermal
 and `must_run_relaxed_30mw` and `_60mw` lower the floor. `check_dispatch` rejects any
 schedule that breaks a rating, the inventory bounds or the energy balance.
 
-Consequence: displaceable thermal energy (1,497 GWh over the headline period, central
-shape) is four times the absorbable curtailment (359 GWh), so the plant is limited by
-curtailment, not by room to generate.
+Consequence (`results/chira/runs.csv`, central shape, 3.5 GWh, 0.75, greedy): of 359.1
+GWh of curtailment available the plant pumps 290.9 GWh; 13.8 GWh exceeds the pump rating
+and 54.4 GWh arrives with the reservoir full. Thermal output above the floor offers
+1,496.9 GWh of room to generate. The reservoir size still matters: 3.2, 3.5 and 3.6 GWh
+displace 214.2, 218.2 and 219.5 GWh.
 
 ## 23. Dispatch policies and the forecaster
 
@@ -457,8 +459,14 @@ curtailment the reservoir has room for, because a plan that pumps only forecast
 curtailment left 119.8 GWh pumped against 273.0 GWh for this rule.
 
 Consequence (`results/chira/runs.csv`): greedy and perfect foresight displace the same
-energy, because nothing can be gained by holding water when displaceable thermal is
-almost always available.
+energy in every grid point, by construction. Pumping and generating hours are disjoint
+and the linear programme weighs every displaced MWh the same, so pumping all it can and
+generating as early as it can is optimal for any data: generating earlier only frees
+room for later pumping, and pumping more only adds stock for later generation.
+`test_greedy_matches_perfect_foresight_when_hours_are_disjoint` checks it on random
+limits. The programme has no CO2 term, so among equal-energy optima the solver's
+tie-break decides which hours generate; the CO2 differences between greedy and perfect
+foresight are that tie-break, not a gain from foresight.
 
 The rolling plan delivers 204.7 GWh against 218.2 GWh for greedy at the central point, and
 the cause is the forecast of room to generate (`gcstorage chira-forecasts`,

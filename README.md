@@ -136,8 +136,9 @@ stamps run one hour early: PV peaked at 11.9 h UTC against solar noon near 13 h
 **Counterfactual: Salto de Chira is not operating.** Over January 2025 to October 2026, a
 3.5 GWh plant at 75 % round-trip efficiency, run on the calibrated curtailment, would
 have displaced about 218 GWh of thermal generation with simple rules and 205 GWh with a
-plan made on naive forecasts. It is limited by the curtailment it can absorb, not by
-room to generate.
+plan made on naive forecasts. Of the 359.1 GWh of curtailment available it pumps
+290.9 GWh; 13.8 GWh exceeds the 220 MW pump rating and 54.4 GWh arrives with the
+reservoir full.
 
 Totals over the 22 months, headline rule (the plant does not count toward the
 synchronous floor). Central value: central shape, 3.5 GWh, 0.75. Range: all three
@@ -173,10 +174,14 @@ than the 359.7 GWh placed, because each month's placed total is scaled up for th
 hours without data.
 
 The greedy rule equals perfect foresight in displaced energy in every one of the 30
-grid points where both run (`results/chira/runs.csv`). Foresight only moves
-generation to hours with a dirtier mix, which is worth 0.3 kt pro rata. Holding water
-gains nothing because thermal output above its floor almost always leaves room to
-generate (`docs/decisions.md` section 22). The rolling
+grid points where both run (`results/chira/runs.csv`). That holds by construction, not
+because of these data: pumping and generating never share an hour, and the linear
+programme values every displaced MWh the same, so pumping all it can and generating as
+early as it can is already optimal (`docs/decisions.md` section 23). The programme has
+no CO2 term. Among schedules that displace the same energy the solver's tie-break picks
+one, so the small CO2 differences between the greedy and perfect-foresight columns are
+not a gain from foresight, and the perfect-foresight column is not an upper bound on CO2
+avoided. The rolling
 plan reaches 89 % to 96 % of perfect foresight. Its shortfall comes from under-forecast
 room to generate: on realised limits the same plan delivers 218.2 GWh, and with only the
 displaceable limit realised 215.5 GWh (`gcstorage chira-forecasts`,
