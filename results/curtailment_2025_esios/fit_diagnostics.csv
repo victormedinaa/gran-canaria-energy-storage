@@ -1,0 +1,2 @@
+year,hours,unconstrained_hours,wind_nrmse,pv_nrmse,wind_bias_mw,pv_bias_mw,false_positive_mw
+2025,8733.0000,6250.0000,0.1705,0.1393,-3.8687,0.0247,15.3420

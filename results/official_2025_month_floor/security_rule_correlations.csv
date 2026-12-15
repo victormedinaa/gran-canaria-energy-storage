@@ -1,0 +1,10 @@
+,spearman_with_official
+constrained_ceiling_gwh,0.7203
+rtt_share,0.1381
+constrained_fraction,0.8252
+high_wind_in_calibration_set,0.1678
+thermal_floor_mw,0.3986
+thermal_month_floor_mw,0.3986
+thermal_high_wind_mw,0.5385
+headroom_high_wind_mw,0.1538
+headroom_to_month_floor_mw,0.1538
