@@ -13,7 +13,8 @@ import pandas as pd
 from dotenv import load_dotenv
 
 from gcstorage.cache import RawCache
-from gcstorage.config import RunConfig, load_config
+from gcstorage.chira import run_chira
+from gcstorage.config import RunConfig, load_chira_config, load_config
 from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.emissions import CanaryEmissionFactors
 from gcstorage.errors import GcStorageError, NoValidCurveError
@@ -48,6 +49,7 @@ SMOKE_FIGURE = Path("docs/figures/smoke_curtailment.png")
 OFFICIAL_OUTPUT = Path("results/official_headline")
 OFFICIAL_FIGURE = Path("docs/figures/official_vs_estimate_headline.png")
 OFFICIAL_SERIES = Path("results/official_erni/monthly_mwh.csv")
+CHIRA_CONFIG = Path("configs/chira.yaml")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -81,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_official_series(commands)
     _add_indicator_info(commands)
     _add_crosscheck(commands)
+    _add_chira(commands)
     return parser
 
 
@@ -95,6 +98,15 @@ def _add_compare_official(commands: argparse._SubParsersAction[argparse.Argument
     )
     compare.add_argument("--figure", type=Path, default=OFFICIAL_FIGURE, help="output figure")
     compare.set_defaults(handler=_compare_official)
+
+
+def _add_chira(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    chira = commands.add_parser(
+        "chira",
+        help="counterfactual Salto de Chira dispatch over the calibrated curtailment",
+    )
+    chira.add_argument("--config", type=Path, default=CHIRA_CONFIG, help="Chira config")
+    chira.set_defaults(handler=_chira)
 
 
 def _add_official_series(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -305,6 +317,15 @@ def _compare_official(args: argparse.Namespace) -> None:
         sys.stdout.write(result.annual.to_string(index=False) + "\n")
         sys.stdout.write(result.correlations.to_string() + "\n")
     sys.stdout.write(f"outputs: {args.output_dir}  figure: {args.figure}\n")
+
+
+def _chira(args: argparse.Namespace) -> None:
+    config = load_chira_config(args.config)
+    summary = run_chira(config)
+    sys.stdout.write("Counterfactual: Salto de Chira is not operating.\n")
+    with pd.option_context("display.width", 160):
+        sys.stdout.write(summary.to_string(index=False, float_format=lambda v: f"{v:.2f}") + "\n")
+    sys.stdout.write(f"outputs: {config.output_dir}\n")
 
 
 def _official_series(args: argparse.Namespace) -> None:
