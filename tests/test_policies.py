@@ -162,3 +162,14 @@ def test_oracle_and_split_forecasts_take_each_limit_from_its_source() -> None:
     split = SplitForecaster(naive, OracleForecaster(limits)).forecast(history, target)
     assert np.array_equal(split.absorbable_mw, naive.forecast(history, target).absorbable_mw)
     assert np.array_equal(split.displaceable_mw, limits.displaceable_mw[target])
+
+
+@settings(max_examples=50, deadline=None)
+@given(limits=hourly_limits, efficiency=st.floats(0.4, 1.0), energy=st.floats(10.0, 400.0))
+def test_greedy_matches_perfect_foresight_when_hours_are_disjoint(
+    limits: DispatchLimits, efficiency: float, energy: float
+) -> None:
+    plant = StorageSpec(energy, 60.0, 50.0, efficiency)
+    greedy = GreedyPolicy().dispatch(limits, plant).turbine_mw.sum()
+    perfect = PerfectForesightPolicy().dispatch(limits, plant).turbine_mw.sum()
+    assert greedy == pytest.approx(perfect, rel=1e-6, abs=1e-6)
