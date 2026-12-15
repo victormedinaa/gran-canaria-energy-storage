@@ -10,16 +10,22 @@ from pathlib import Path
 from pydantic import BaseModel
 
 PACKAGES = ("gcstorage", "numpy", "pandas", "pyarrow", "pydantic", "httpx", "matplotlib")
+OUTPUT_PATHS = (":(exclude)results", ":(exclude)docs/figures")
 
 
 def git_sha(repo_dir: Path) -> str:
-    """Return the current commit SHA with a ``-dirty`` suffix, or ``unknown`` outside git."""
+    """Return the current commit SHA with a ``-dirty`` suffix, or ``unknown`` outside git.
+
+    Changes under ``results/`` and ``docs/figures/`` do not count as dirty: they are the
+    outputs being written, so a run that rewrites several of them would otherwise mark its
+    own later files dirty.
+    """
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=repo_dir, capture_output=True, text=True, check=True
         ).stdout.strip()
         status = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
+            ["git", "status", "--porcelain", "--untracked-files=no", "--", ".", *OUTPUT_PATHS],
             cwd=repo_dir,
             capture_output=True,
             text=True,
