@@ -16,7 +16,9 @@ from gcstorage.cache import RawCache
 from gcstorage.config import RunConfig, load_config
 from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.errors import GcStorageError, NoValidCurveError
+from gcstorage.esios import TOKEN_VARIABLE
 from gcstorage.http import RetryPolicy
+from gcstorage.official import OfficialCurtailmentArchive
 from gcstorage.pipeline import (
     load_hourly,
     run_curtailment,
@@ -27,6 +29,7 @@ from gcstorage.pipeline import (
 )
 from gcstorage.provenance import write_run_metadata
 from gcstorage.reconcile import load_references, reconcile_year
+from gcstorage.secrets import SecretToken
 from gcstorage.sources import build_generation_source, build_http
 from gcstorage.visiona import VisionaSource
 from gcstorage.weather import Era5Archive
@@ -92,9 +95,10 @@ def _add_download(commands: argparse._SubParsersAction[argparse.ArgumentParser])
     download.add_argument("--stride", type=int, default=1, help="download every N-th day")
     download.add_argument(
         "--only",
-        choices=("all", "generation", "weather"),
+        choices=("all", "generation", "weather", "official"),
         default="all",
-        help="restrict the download to one kind of data",
+        help="restrict the download to one kind of data; 'all' is generation and weather, "
+        "'official' is e·sios monthly curtailment and needs ESIOS_TOKEN",
     )
     download.add_argument(
         "--min-interval", type=float, default=1.0, help="seconds between request starts"
@@ -174,6 +178,18 @@ def _download(args: argparse.Namespace) -> None:
             logger.warning("invalid days: %s", ", ".join(map(str, report.invalid[:20])))
     if args.only in ("all", "weather"):
         _download_weather(config, start, end, policy)
+    if args.only == "official":
+        _download_official(config, start, end, policy)
+
+
+def _download_official(config: RunConfig, start: date, end: date, policy: RetryPolicy) -> None:
+    token = SecretToken.from_env(TOKEN_VARIABLE)
+    archive = OfficialCurtailmentArchive(
+        RawCache(config.data.cache_dir), build_http(policy, token), token
+    )
+    for year in range(start.year, end.year + 1):
+        archive.fetch(year)
+    logger.info("official curtailment cached for %d to %d", start.year, end.year)
 
 
 def _download_weather(config: RunConfig, start: date, end: date, policy: RetryPolicy) -> None:
