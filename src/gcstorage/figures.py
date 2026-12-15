@@ -170,18 +170,31 @@ def plot_spare_capacity(sweep: pd.DataFrame, central_spare: float, path: Path) -
     """
     flat = sweep[sweep["baseline"] == "flat"]
     fleets = list(dict.fromkeys(flat["fleet"]))
-    figure = Figure(figsize=(10, 4.5))
+    figure = Figure(figsize=(10, 5))
     axes = figure.subplots(1, len(fleets), squeeze=False)[0]
     for axis, fleet in zip(axes, fleets, strict=True):
         _spare_panel(axis, flat[flat["fleet"] == fleet], central_spare)
         axis.set_title(f"Fleet: {fleet}", color=TEXT_PRIMARY, fontsize=10, loc="left")
     axes[0].set_ylabel("Thermal energy displaced, GWh over 22 months")
+    handles, labels = axes[0].get_legend_handles_labels()
+    for axis in axes:
+        axis.get_legend().remove()
+    figure.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=4,
+        frameon=False,
+        fontsize=8,
+        labelcolor=TEXT_PRIMARY,
+    )
     figure.suptitle(
-        "Scenario study: desalination rescheduling, Jan 2025 to Oct 2026, central shape",
+        "Scenario study: desalination rescheduling, Jan 2025 to Oct 2026, central shape\n"
+        "flat baseline, central specific energy; the 12 h lines lie under the 24 h lines",
         color=TEXT_PRIMARY,
         fontsize=11,
     )
-    figure.tight_layout()
+    figure.tight_layout(rect=(0, 0.1, 1, 0.97))
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(path, dpi=DPI)
     return path
@@ -205,9 +218,10 @@ def _spare_panel(axis: Axes, sweep: pd.DataFrame, central_spare: float) -> None:
             )
     axis.axvline(central_spare, color=TEXT_SECONDARY, linewidth=1, linestyle=":")
     axis.annotate(
-        "zero at zero spare\ncapacity or no tank",
+        "benefit disappears: zero at zero spare capacity,\n"
+        "and at every spare capacity with no tank",
         xy=(0.0, 0.0),
-        xytext=(0.03, 0.85),
+        xytext=(0.3, 0.08),
         textcoords="axes fraction",
         color=TEXT_SECONDARY,
         fontsize=8,
