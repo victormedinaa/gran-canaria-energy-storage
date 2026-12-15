@@ -34,6 +34,7 @@ from gcstorage.hourly import deduplicate, local_dates, to_hourly
 from gcstorage.official import OfficialCurtailmentArchive
 from gcstorage.official_comparison import (
     annual_comparison,
+    capacity_by_month,
     capacity_plausibility,
     monthly_comparison,
     rank_correlations,
@@ -113,12 +114,19 @@ def load_weather(data: DataConfig, archive: Era5Archive) -> pd.DataFrame:
 
 def build_capacity(config: CapacityConfig) -> CapacitySource:
     """Return the capacity variant named in the config."""
-    if config.kind == "observed_peak":
+    table = capacity_table(config)
+    if table is None:
         return ObservedPeakCapacity(config.window_days, config.quantile)
-    table = TabulatedCapacity(tuple(point.to_point() for point in config.points))
     if config.kind == "tabulated_observed_floor":
         return ObservedFloorCapacity(table)
     return table
+
+
+def capacity_table(config: CapacityConfig) -> TabulatedCapacity | None:
+    """Return the cited capacity table, or ``None`` for the observed-peak variant."""
+    if config.kind == "observed_peak":
+        return None
+    return TabulatedCapacity(tuple(point.to_point() for point in config.points))
 
 
 def days_of(data: DataConfig) -> list[date]:
@@ -221,6 +229,7 @@ class OfficialComparison:
     diagnostics: pd.DataFrame
     correlations: pd.Series
     plausibility: pd.DataFrame
+    capacity: pd.DataFrame
 
 
 def load_official(config: RunConfig) -> pd.DataFrame:
@@ -259,10 +268,18 @@ def run_official_comparison(
         diagnostics,
         rank_correlations(diagnostics),
         capacity_plausibility(run.inputs, calibration.calibrated),
+        _capacity_by_month(run, config),
     )
     _write_comparison(result, run, config, output_dir, official.loc[monthly.index])
     plot_official_comparison(monthly, diagnostics, figure)
     return result
+
+
+def _capacity_by_month(run: CurtailmentRun, config: RunConfig) -> pd.DataFrame:
+    table = capacity_table(config.capacity)
+    observed = run.inputs.observed
+    hourly_table = table.hourly(observed) if table is not None else None
+    return capacity_by_month(observed, run.inputs.capacity, hourly_table)
 
 
 def _write_comparison(
@@ -284,6 +301,7 @@ def _write_comparison(
         out / "security_rule_correlations.csv", float_format="%.4f"
     )
     shape_summary(result.shapes).to_csv(out / "shape_summary.csv", float_format="%.4f")
+    result.capacity.to_csv(out / "capacity_monthly.csv", float_format="%.4f")
     for name, calibration in result.shapes.items():
         conditions = hourly_conditions(
             run.inputs.observed,

@@ -205,3 +205,35 @@ def rank_correlations(diagnostics: pd.DataFrame) -> pd.Series:
 
 def _share(curtailed: pd.Series, table: pd.DataFrame) -> pd.Series:
     return curtailed / (table["observed_renewable_gwh"] + curtailed)
+
+
+def capacity_by_month(
+    observed: pd.DataFrame, used: pd.DataFrame, table: pd.DataFrame | None
+) -> pd.DataFrame:
+    """Return the capacity behind the headroom cap, per Canary-local month and technology.
+
+    Each value is the month's maximum of an hourly series in MW: ``table_mw`` (the cited
+    table, interpolated; NaN when the config uses no table), ``observed_max_mw`` (observed
+    output) and ``used_mw`` (the capacity the estimate and the cap used). Rows are indexed by
+    month and ``technology`` (``wind``, ``solar_pv``).
+
+    Parameters
+    ----------
+    observed, used
+        Hourly observed output and used capacity, columns ``wind`` and ``solar_pv``.
+    table
+        Hourly table capacity on the same columns, or ``None``.
+    """
+    labels = local_month_labels(pd.DatetimeIndex(used.index)).to_numpy()
+    series = {
+        "table_mw": table.reindex(used.index) if table is not None else used.where(used.isna()),
+        "observed_max_mw": observed.reindex(used.index),
+        "used_mw": used,
+    }
+    columns = {
+        name: frame[list(col.VARIABLE_RENEWABLE)].groupby(labels).max().stack()
+        for name, frame in series.items()
+    }
+    table_out = pd.DataFrame(columns)
+    table_out.index.names = [MONTH_LABEL, "technology"]
+    return table_out
