@@ -10,11 +10,12 @@ weather, as the input to a counterfactual of the Salto de Chira pumped-storage p
 
 ## Question
 
-Using observed data of the Gran Canaria electricity system from 2019 to 10 December 2025:
+Using observed data of the Gran Canaria electricity system from 2019 to 2025:
 
-1. How much renewable energy does the island lose to curtailment? No public hourly
-   series exists, so I estimate it from weather-driven potential output, always as a
-   range, and check it against the one published annual figure (215 GWh in 2025).
+1. How much renewable energy does the island lose to curtailment, hour by hour? No
+   public hourly series exists. I estimate it from weather-driven potential output as a
+   range, test it against REE's official monthly totals for 2025, and calibrate it to
+   them.
 2. How much thermal generation and CO2 would a plant with Salto de Chira's published
    specification (200 MW turbine, 220 MW pump, 3.5 GWh) have displaced under different
    operating policies? Salto de Chira is not operating, so every storage number will be
@@ -45,23 +46,35 @@ REE's 2025 Canary leaflet, and every technology's share of generation is within 
 percentage points of REE's. Source: `results/reconcile/units_2023.csv` and
 `units_2025.csv`.
 
-**My 2025 curtailment estimate disagrees with the published figure.** Every fourth day of
-2025, annualised:
+**Official 2025 curtailment is 214.9 GWh, 19.2 % of potential wind and PV, and my
+weather-driven estimate finds only a quarter of it.** REE's e·sios indicator 2202 gives
+monthly curtailment for Gran Canaria; it matches the 215 GWh and 19.2 % reported in the
+press. The estimate runs on every hour of 2025 read from e·sios:
 
-| 2025 | Estimate, low | Central | High | Published |
-|---|---:|---:|---:|---:|
-| Curtailed wind + PV, GWh | 7 | 55 | 191 | 215 |
-| Share of potential wind + PV | 0.8 % | 5.7 % | 17.3 % | 19.2 % |
+| 2025, wind + PV | GWh | Share of potential | Ratio to official |
+|---|---:|---:|---:|
+| Official, e·sios 2202 | 214.9 | 19.2 % | 1.00 |
+| Raw estimate, central | 56.7 | 5.9 % | 0.26 |
+| Raw estimate, range | 5.8 to 188.0 | 0.6 % to 17.2 % | 0.03 to 0.87 |
+| Calibrated to official months | 214.9 | 19.2 % | 1.00 |
 
-The published figure (a report commissioned by the Cabildo, known only through press
-coverage) lies above my whole range; the central estimate is 26 % of it. The seasonal
-shape agrees: June has the highest central share (11.2 %), as the report states (about
-25 % in June). Source: `results/curtailment_2025_sampled/`. Why I think the method
-undercounts is under "What did not work".
+The official total lies above the estimated range for the year and in 9 of 12 months.
+The calibrated series keeps the estimate's hourly shape and rescales each month to the
+official total (factors 1.4 to 6.8). It is the hourly curtailment input I will use
+downstream, with the raw estimate reported beside it. Source:
+`results/official_2025/annual_comparison.csv` and `monthly_comparison.csv`.
+
+![Official vs estimate](docs/figures/official_vs_estimate_2025.png)
+
+**The two REE feeds agree once one clock is fixed.** On 87 shared days of 2025, e·sios
+and the public endpoint agree per technology to within 0.5 % in energy, with 5-minute
+correlation of 0.998 or higher, after moving e·sios one hour later. Its Canary time
+stamps run one hour early: PV peaked at 11.9 h UTC against solar noon near 13 h
+(`results/crosscheck/visiona_vs_esios_2025.csv`).
 
 | Counterfactual: Salto de Chira is not operating | 2023 | 2024 | 2025 |
 |---|---:|---:|---:|
-| Estimated curtailment 2019 to 2025, full series (GWh, range) | pending | pending | pending |
+| Estimated curtailment, full hourly series (GWh, range) | pending | pending | see above |
 | Thermal displaced, CO2 avoided, by policy | pending | pending | pending |
 
 ## Quickstart
@@ -96,11 +109,18 @@ uv run gcstorage reconcile --year 2023 --stride 4
 uv run gcstorage download --start 2025-01-01 --end 2025-12-10 --stride 4 --only generation
 uv run gcstorage reconcile --year 2025 --stride 4 --end 2025-12-10
 
-# 2025 curtailment on every 4th day
-uv run gcstorage download --config configs/sampled_2025.yaml --only weather
-uv run gcstorage curtailment --config configs/sampled_2025.yaml
+# 2025 against official curtailment; needs ESIOS_TOKEN in .env
+# e·sios: 96 month requests at about 4.2 s each, about 7 min; then seconds
+uv run gcstorage download --config configs/esios_2025.yaml --only official
+uv run gcstorage download --config configs/esios_2025.yaml
+uv run gcstorage compare-official
+uv run gcstorage compare-official --config configs/esios_2025_month_floor.yaml \
+  --output-dir results/official_2025_month_floor \
+  --figure docs/figures/official_vs_estimate_2025_month_floor.png
+uv run gcstorage crosscheck
 
-# Full 2019 to 2025 series (not run yet): about 2,540 daily requests, about 45 min
+# Full series (not run yet): public endpoint 2019 to 2024, e·sios for 2025
+# about 2,100 uncached days at 1 request/s (35 min) plus 2025 as above
 uv run gcstorage download --config configs/headline.yaml
 uv run gcstorage curtailment --config configs/headline.yaml
 ```
@@ -112,7 +132,7 @@ last valid day is 2025-12-10; from 2025-12-11 it answers `curva GCANARIA5M no va
 
 ```mermaid
 flowchart LR
-  R[REE visiona<br/>5-min MW by technology] --> H[UTC hours<br/>overlaps removed, DST-safe]
+  R[REE public endpoint 2019-2024<br/>e·sios from 2025<br/>5-min MW by technology] --> H[UTC hours<br/>overlaps removed, DST-safe]
   E[ERA5 via Open-Meteo<br/>100 m wind, radiation] --> F
   H --> U{thermal above its<br/>year-season floor<br/>plus a margin?}
   U -- yes: unconstrained --> F[fit per year:<br/>wind power curve,<br/>PV performance ratio]
@@ -120,9 +140,13 @@ flowchart LR
   P --> C[curtailment =<br/>potential minus observed<br/>on constrained hours]
   H --> C
   C --> B[range: envelope over<br/>margins and fit quantiles]
+  O[e·sios 2202<br/>official monthly MWh] --> K[calibrated: hourly shape<br/>scaled to monthly totals]
+  B --> K
 ```
 
-- **Data.** REE's visiona service publishes each day as 5-minute average power from
+- **Data.** Days are routed by date: the public visiona endpoint for 2019 to 2024 and
+  e·sios from 2025-01-01. e·sios values are moved one hour later to correct their clock.
+  The visiona service publishes each day as 5-minute average power from
   20:00 the day before to 02:00 the day after. Overlapping instants keep the record from
   their own local day. The autumn repeated hour is written `1A`/`1B`; both map to
   distinct UTC hours, and the spring gap is rejected as invalid. Hours with less than
@@ -140,6 +164,9 @@ flowchart LR
 - **Curtailment** is potential minus observed per technology, floored at zero, on the
   remaining hours, and zero by construction on unconstrained hours. The range is the
   hourly envelope over the nine variants.
+- **Calibration.** Each Canary-local month of the central series is multiplied by one
+  factor so its total equals e·sios indicator 2202. Where that factor would exceed 10,
+  the high bound gives the shape instead (September and October 2025).
 - **Replaceable.** Downstream code reads curtailment through a `CurtailmentSource`
   interface; an official hourly series loads through `RecordedCurtailment` without
   other changes. `HourlyConditions` pairs the band with demand, thermal output and the
@@ -163,28 +190,45 @@ service to simulate pumped storage on El Hierro, with rule-based dispatch.
 - REE's demand excludes behind-the-meter PV, so shares refer to demand seen by REE.
 - ERA5 is a 0.25° grid over a mountainous island. I average two cells covering the
   east and south-east coast where most wind farms stand, with equal weights. Hold-out
-  hourly nRMSE for 2025 is 0.14 for wind and 0.11 for PV (`fit_diagnostics.csv`).
-- On held-out unconstrained hours the model would report 13.7 MW of spurious
+  hourly nRMSE for 2025 is 0.17 for wind and 0.14 for PV
+  (`results/curtailment_2025_esios/fit_diagnostics.csv`).
+- On held-out unconstrained hours the model would report 15.3 MW of spurious
   curtailment on average: model noise that the zero floor turns into a positive bias on
   constrained hours.
-- 2025 ends on 10 December because the REE service stops there. Annualising assumes the
-  missing hours curtail at the average rate; December's reported rate is under 5 %.
-- Results on every fourth day carry sampling error that I have not propagated into the
-  curtailment range.
+- The calibrated series is pinned to official energy per month, not per hour. Observed
+  output plus calibrated curtailment exceeds the rolling-peak capacity in up to 8.8 % of
+  a month's hours (17.8 GWh in 2025), so the hourly shape is too concentrated, the
+  effective capacity is too low, or both (`calibration_plausibility.csv`).
+- Official monthly curtailment starts in January 2025, so years before 2025 can only
+  have the raw estimate, which undercounts.
+- The e·sios months in my cache lack the first local hour of each month (fetched before
+  the clock correction); 8,733 of 8,760 hours of 2025 remain.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
 
 ## What did not work
 
-The thermal-margin criterion recovers about a quarter of the 2025 published figure. My
-hypothesis: the report attributes most 2025 curtailment to a requirement for synchronous
-generation (only 7.9 of 215 GWh to thermal technical minima, per the press). Under such
-a rule thermal output stays well above its low quantile while wind is held back, so
-curtailed hours enter the calibration set and lower the fitted power curve. Testing this
-needs an independent signal of constrained hours. e·sios publishes monthly curtailment
-("energía renovable no integrable", indicators 2200 to 2202) for Gran Canaria from
-January 2025; I have confirmed only that the series exists, and comparing against it is
-the next step.
+The thermal-margin criterion recovers 26 % of official 2025 curtailment (central), and
+87 % at its high bound. I expected a rule keeping synchronous units online to explain
+this, by holding thermal output above the floor while wind is curtailed. The official
+monthly data partly support that and partly do not
+(`results/official_2025/security_rule_diagnostics.csv`, `docs/decisions.md` section 15):
+
+- In September and October, official curtailment was 23.8 and 14.0 GWh. On the hours my
+  criterion marks as possibly curtailed, capacity minus observed output adds up to only
+  0.7 and 1.0 GWh. Most of that curtailment therefore fell on hours the criterion called
+  free. In those months thermal output sat 67 to 69 MW above a seasonal floor that
+  November's low output had set.
+- A monthly floor fixes those two months but lifts the annual central estimate only from
+  57 to 67 GWh.
+- Only 0.3 % of official curtailment is booked as technical restrictions; the rest is
+  "balance".
+- Across the 12 months, rank correlations between official curtailment and my
+  constraint diagnostics are 0.18 or lower. That is far from significant with 12 points.
+
+Monthly totals cannot say which hours were curtailed or why thermal output was held up.
+The hypothesis stays open. The calibrated series replaces the raw estimate until hourly
+curtailment or unit-level data exist.
 
 ## Data sources and attribution
 
@@ -195,6 +239,9 @@ the next step.
   Climate Change Service ERA5 information.
 - Anuario Energético de Canarias 2023, Gobierno de Canarias; REE, *El sistema eléctrico
   en las Islas Canarias 2025*.
+- Source: Red Eléctrica (REE), e·sios, real-time indicators 1740 and 1743 to 1749 and
+  monthly indicators 2200 to 2202 for Gran Canaria (geo 8795), retrieved 2026-12-15.
+  `results/official_2025/ATTRIBUTION.md` covers the committed monthly values.
 - The e·sios source needs a personal token: copy `.env.example` to `.env` and set
   `ESIOS_TOKEN`. The token is sent only as a request header and redacted from logs and
   errors.
