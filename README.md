@@ -20,11 +20,12 @@ publishes official monthly curtailment for Gran Canaria. 2019 to 2024 are contex
    there is, and I label it a lower bound.
 2. How much thermal generation and CO2 would a plant with Salto de Chira's published
    specification (200 MW turbine, 220 MW pump, 3.5 GWh) have displaced under different
-   operating policies? Salto de Chira is not operating, so every storage number will be
-   a counterfactual on observed data.
+   operating policies? Salto de Chira is not operating, so every storage number is a
+   counterfactual on observed data.
 
-This branch answers the data and curtailment half. The storage model and dispatch
-policies are not written yet, so the storage columns below stay `pending`.
+Both questions are answered below for the headline period. The storage results are
+written per month and per policy so that a second use of the same surplus, such as
+desalination, can later be compared against them on the same inputs.
 
 ## Results so far
 
@@ -116,7 +117,62 @@ stamps run one hour early: PV peaked at 11.9 h UTC against solar noon near 13 h
 |---|---:|---:|---:|
 | Official curtailment (GWh) | not published | 214.9 | 145.4 |
 | Calibrated hourly curtailment (GWh) | none, raw estimate only (lower bound) | 214.9 | 144.8 |
-| Thermal displaced, CO2 avoided, by policy | not in scope | pending | pending |
+| Thermal displaced, CO2 avoided, by policy | not in scope | 22 months together, next section | |
+
+## Salto de Chira, counterfactual
+
+**Counterfactual: Salto de Chira is not operating.** Over January 2025 to October 2026, a
+3.5 GWh plant at 75 % round-trip efficiency, run on the calibrated curtailment, would
+have displaced about 218 GWh of thermal generation with simple rules and 205 GWh with a
+plan made on naive forecasts. It is limited by the curtailment it can absorb, not by
+room to generate.
+
+Totals over the 22 months, headline rule (the plant does not count toward the
+synchronous floor). Central value: central shape, 3.5 GWh, 0.75. Range: all three
+hourly shapes, 3.2 to 3.6 GWh and 0.70 to 0.80
+(`results/chira/headline_summary.csv`):
+
+| Counterfactual | Greedy rule | Rolling day-ahead plan | Perfect foresight |
+|---|---:|---:|---:|
+| Curtailed energy absorbed, GWh | 290.9 (280.6 to 310.1) | 273.0 (259.9 to 280.9) | 290.9 (280.6 to 310.1) |
+| Thermal energy displaced, GWh | 218.2 (201.9 to 240.0) | 204.7 (190.1 to 217.6) | 218.2 (201.9 to 240.0) |
+| CO2 avoided, kt, Canary-wide factors, pro rata | 149.4 (138.2 to 164.1) | 140.9 (130.7 to 149.5) | 149.7 (138.6 to 164.8) |
+| CO2 avoided, kt, most-emitting unit first | 182.1 (169.1 to 194.2) | 178.4 (164.3 to 189.9) | 182.5 (170.0 to 196.0) |
+| Equivalent full cycles | 72.0 (67.9 to 81.8) | 67.5 (64.9 to 74.2) | 72.0 (67.9 to 81.8) |
+| Losses, GWh | 72.7 (56.1 to 93.0) | 68.2 (52.0 to 84.3) | 72.7 (56.1 to 93.0) |
+
+The greedy rule equals perfect foresight in displaced energy in every one of the 30
+grid points where both run (`results/chira/runs.csv`). Foresight only moves
+generation to hours with a dirtier mix, which is worth 0.3 kt pro rata. Holding water
+gains nothing because thermal output above its floor almost always leaves room to
+generate (`docs/decisions.md` section 22). The rolling
+plan reaches 89 % to 96 % of perfect foresight. CO2 factors are Canary-wide per
+technology and year from REData, applied to Gran Canaria's hourly thermal mix; the two
+rows bracket which units the turbine replaces.
+
+**The conclusions hold under all three hourly shapes.** At 3.5 GWh and 0.75:
+
+| Displaced, GWh | Central shape | High-bound shape | Neutral shape |
+|---|---:|---:|---:|
+| Greedy rule | 218.2 | 227.3 | 216.4 |
+| Rolling day-ahead plan | 204.7 | 203.1 | 206.2 |
+| Perfect foresight | 218.2 | 227.3 | 216.4 |
+
+The order perfect foresight = greedy > rolling holds in every shape. The neutral shape
+places 35 GWh less curtailment yet changes the displaced energy by under 2 GWh; even on
+the central shape the plant absorbs 290.9 of the 359.7 GWh placed.
+
+Labelled scenarios, central shape, 3.5 GWh, 0.75 (perfect foresight; greedy is equal in
+energy):
+
+| Scenario | Displaced, GWh | CO2 avoided pro rata, kt |
+|---|---:|---:|
+| Headline: plant outside the synchronous floor | 218.2 | 149.7 |
+| Must-run floor lowered by 30 MW | 231.1 | 158.6 |
+| Must-run floor lowered by 60 MW | 239.6 | 164.6 |
+| Plant counts toward the synchronous floor | 250.4 | 172.2 |
+
+Monthly rows for every run are in `results/chira/runs.csv`.
 
 ## Quickstart
 
@@ -129,9 +185,10 @@ uv run gcstorage smoke
 
 `smoke` runs offline on the committed week (local days 2024-06-01 to 2024-06-07): it
 merges the 5-minute files into hours, fits the curtailment model on that week only,
-writes `results/smoke/` and `docs/figures/smoke_curtailment.png`, and prints one row. It
-takes about 2 s on a laptop CPU. A week is too short to fit the model well, so the
-printed numbers are a pipeline check and not a result.
+then dispatches a 3.5 GWh plant on that week's raw estimate under the three policies.
+It writes `results/smoke/` (with `headline.csv`) and `docs/figures/smoke_curtailment.png`
+and prints both tables. It takes about 2 s on a laptop CPU. A week is too short to fit
+the model well, so the printed numbers are a pipeline check and not a result.
 
 ![Smoke week](docs/figures/smoke_curtailment.png)
 
@@ -164,7 +221,7 @@ uv run gcstorage compare-official --config configs/esios_2025_month_floor.yaml \
   --figure docs/figures/official_vs_estimate_2025_month_floor.png
 uv run gcstorage crosscheck
 
-# Headline period, January 2025 to October 2026 (not run yet)
+# Headline period, January 2025 to October 2026
 # e·sios: 22 months x 8 indicators = 176 requests at about 4.2 s, about 12 min
 uv run gcstorage download --only generation
 uv run gcstorage download --only weather
@@ -175,6 +232,11 @@ uv run gcstorage compare-official
 # 2,192 days at 1 request/s, about 37 min, less for days already cached
 uv run gcstorage download --config configs/context_2019_2024.yaml
 uv run gcstorage curtailment --config configs/context_2019_2024.yaml
+
+# Salto de Chira counterfactual on the headline period, after compare-official
+# 90 dispatch runs, about 4.5 min on a laptop CPU
+uv run gcstorage download --only emission-factors
+uv run gcstorage chira
 ```
 
 e·sios months cached before the fetch window started two hours early lack their first
@@ -234,7 +296,17 @@ flowchart LR
 - **Replaceable.** Downstream code reads curtailment through a `CurtailmentSource`
   interface; an official hourly series loads through `RecordedCurtailment` without
   other changes. `HourlyConditions` pairs the band with demand, thermal output and the
-  thermal floor for each hour, which is what a dispatch policy will consume.
+  thermal floor for each hour, which is what the dispatch policies consume.
+- **Storage.** One reservoir inventory, empty at the start, each leg at the square root
+  of the round-trip efficiency. The pump takes only calibrated curtailment; the turbine
+  displaces only thermal output above its floor, in hours without curtailment. Three
+  policies share one interface: a greedy rule (pump any surplus, generate whenever
+  thermal can be displaced), a rolling plan (a 48-hour linear programme solved at 00:00
+  UTC each day on a forecast built only from earlier hours, first 24 hours executed),
+  and a perfect-foresight linear programme over the whole period. REE publishes no
+  day-ahead wind, PV or curtailment forecast for Gran Canaria, so the rolling plan
+  forecasts its limits as half yesterday's value and half the 28-day mean of the same
+  hour.
 
 Design choices, sources and evidence are in [docs/decisions.md](docs/decisions.md).
 
@@ -279,6 +351,11 @@ service to simulate pumped storage on El Hierro, with rule-based dispatch.
   estimate exists; it recovers about a quarter of the official 2025 total, so I report
   those years as lower bounds and do not extrapolate the calibration to them.
 - 8,745 of the 8,760 hours of 2025 have at least 80 % of their 5-minute samples.
+- Storage results are counterfactual and rest on the calibrated hourly shape. The
+  plant has no ramping limits, no minimum turbine load and no outages; a day boundary
+  at 00:00 UTC drives the rolling plan.
+- CO2 factors are yearly Canary-wide averages per technology, not Gran Canaria's or
+  marginal ones. e·sios 10356, Gran Canaria's real-time CO2, timed out for whole months.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
 
@@ -306,6 +383,11 @@ monthly data partly support that and partly do not
 - Across the 12 months, rank correlations between official curtailment and my
   constraint diagnostics (fraction of hours marked constrained, high-wind hours in the
   calibration set, thermal headroom over either floor) are 0.21 or lower. That is far from significant with 12 points.
+
+A rolling plan that pumped only the curtailment it had forecast stored less than half of
+what the committed rule stores, so the committed policy pumps on realised curtailment
+and plans only generation. That variant came from a development run and is not kept as
+a results file; `docs/decisions.md` section 23 gives its numbers.
 
 Monthly totals cannot say which hours were curtailed or why thermal output was held up.
 The hypothesis stays open. The capped calibrated series replaces the raw estimate until
@@ -346,6 +428,11 @@ licence covers the code only.
   doi:10.3390/su152316185.
 - Red Eléctrica (2021). [Salto de Chira pumped-storage hydroelectric power station
   receives a favourable environmental impact statement](https://www.ree.es/en/press-office/news/press-release/2021/08/salto-de-chira-pumped-storage-hydroelectric-power-station-receives-a-favourable-environmental-impact-statement).
+- Red Eléctrica. [Energy storage: Salto de Chira](https://www.ree.es/en/ecological-transition/storage)
+  (3.6 GWh, 200 MW turbine, 220 MW pump).
+- MITECO (28 March 2025), press release on Salto de Chira (3.5 GWh, 200 MW).
+- REData, Red Eléctrica: Canary emissions and generation by technology, geo 8742,
+  2025 and 2026.
 - Gobierno de Canarias (2025). [Anuario Energético de Canarias 2023](https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf).
 
 ## Citation and licence
