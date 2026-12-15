@@ -30,7 +30,8 @@ from gcstorage.combined import (
     ORDERS,
     Pair,
     joint,
-    lexicographic_order,
+    lexicographic_shift_first,
+    lexicographic_storage_first,
     pair_totals,
     shift_first,
     storage_first,
@@ -378,8 +379,8 @@ def _order_pairs(
     foresight, plain sequential orders otherwise. Plant runs are kept per limits."""
     if policy == "perfect":
         return {
-            ORDERS[0]: lexicographic_order(limits, assets, shift_first=False),
-            ORDERS[1]: lexicographic_order(limits, assets, shift_first=True),
+            ORDERS[0]: lexicographic_storage_first(limits, assets),
+            ORDERS[1]: lexicographic_shift_first(limits, assets),
             ORDERS[2]: joint(limits, assets),
         }
     plant, fleet = assets

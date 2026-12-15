@@ -8,7 +8,8 @@ perfect with perfect.
 
 Each asset's perfect-foresight programme has many optimal schedules, which differ in the
 hours they leave to the other asset. So the two perfect-foresight orders are solved
-lexicographically (:func:`lexicographic_order`): the first asset's optimum is held to
+lexicographically (:func:`lexicographic_storage_first`,
+:func:`lexicographic_shift_first`): the first asset's optimum is held to
 within one part per million (``LEXICOGRAPHIC_TOLERANCE``, plus as many MWh) while the
 second asset is maximised. The result no longer depends on how the solver breaks ties.
 
@@ -150,24 +151,33 @@ def joint(
     return Pair(dispatch, limits, shift, residual, shift_ran_first=False)
 
 
-def lexicographic_order(
-    limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule], *, shift_first: bool
+def lexicographic_storage_first(
+    limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule]
 ) -> Pair:
-    """Run both assets under perfect foresight in one order, without solver tie-breaks.
+    """Run Chira, then desalination, under perfect foresight without solver tie-breaks.
 
-    Stage one solves the first asset alone. Stage two maximises the second asset's
-    displacement over both assets' schedules, with the first asset's displacement held at
-    least at its stage-one optimum times ``1 - LEXICOGRAPHIC_TOLERANCE``, less
-    ``LEXICOGRAPHIC_TOLERANCE`` MWh.
+    Stage one solves the plant alone. Stage two maximises the load's displacement over
+    both assets' schedules, with the plant's displacement held at least at its stage-one
+    optimum times ``1 - LEXICOGRAPHIC_TOLERANCE``, less ``LEXICOGRAPHIC_TOLERANCE`` MWh.
     """
-    plant, fleet = assets
-    if shift_first:
-        alone = PerfectForesightShift().dispatch(limits, fleet)
-        best = float(account(alone, limits).reduced.sum())
-        objective = JointObjective(1.0, 0.0, 0.0, _kept(best))
-        return _shift_then_storage(limits, assets, objective)
+    plant, _ = assets
     best = float(PerfectForesightPolicy().dispatch(limits, plant).turbine_mw.sum())
     return joint(limits, assets, JointObjective(0.0, 1.0, _kept(best), 0.0))
+
+
+def lexicographic_shift_first(
+    limits: DispatchLimits, assets: tuple[StorageSpec, FleetSchedule]
+) -> Pair:
+    """Run desalination, then Chira, under perfect foresight without solver tie-breaks.
+
+    The mirror of :func:`lexicographic_storage_first`: the load's optimum is held and the
+    plant's displacement maximised; the load is executed first on the original limits.
+    """
+    _, fleet = assets
+    alone = PerfectForesightShift().dispatch(limits, fleet)
+    best = float(account(alone, limits).reduced.sum())
+    objective = JointObjective(1.0, 0.0, 0.0, _kept(best))
+    return _shift_then_storage(limits, assets, objective)
 
 
 def _kept(optimum_mwh: float) -> float:

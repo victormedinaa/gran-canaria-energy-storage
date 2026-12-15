@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -9,9 +10,11 @@ from hypothesis import strategies as st
 
 from gcstorage.chira_metrics import TOTAL_LABEL
 from gcstorage.combined import (
+    Pair,
     after_shift,
     joint,
-    lexicographic_order,
+    lexicographic_shift_first,
+    lexicographic_storage_first,
     pair_totals,
     shift_first,
     storage_first,
@@ -41,6 +44,9 @@ FAMILIES: dict[str, tuple[StoragePolicy, ShiftPolicy]] = {
     "rolling": (RollingPolicy(PersistenceClimatology()), RollingShift(PersistenceClimatology())),
     "perfect": (PerfectForesightPolicy(), PerfectForesightShift()),
 }
+
+
+OrderSolver = Callable[[DispatchLimits, tuple[StorageSpec, FleetSchedule]], Pair]
 
 
 def zero(_: pd.Series) -> pd.Series:
@@ -196,15 +202,17 @@ def test_curtailment_by_local_hour_shares_are_hand_computed() -> None:
 @pytest.mark.parametrize(
     "baseline", [[5.0, 0.0, 5.0], [5.0, 5.0, 0.0]], ids=["cut_late", "cut_early"]
 )
-@pytest.mark.parametrize("load_first", [False, True], ids=["chira_first", "load_first"])
+@pytest.mark.parametrize(
+    "order", [lexicographic_storage_first, lexicographic_shift_first], ids=["chira", "load"]
+)
 def test_lexicographic_orders_do_not_depend_on_tie_breaks(
-    baseline: list[float], load_first: bool
+    baseline: list[float], order: OrderSolver
 ) -> None:
     index = pd.date_range("2025-05-05", periods=3, freq="1h", tz="UTC")
     limits = DispatchLimits(pd.Series([10.0, 0.0, 0.0], index), pd.Series([0.0, 5.0, 5.0], index))
     plant = StorageSpec(energy_mwh=5.0, pump_mw=5.0, turbine_mw=5.0, round_trip_efficiency=1.0)
     fleet = FleetSchedule(pd.Series(baseline, index), pd.Series(10.0, index), 10.0, 0.0)
-    pair = lexicographic_order(limits, (plant, fleet), shift_first=load_first)
+    pair = order(limits, (plant, fleet))
     totals = pair_totals(pair, plant, zero)
     assert totals["chira_displaced_gwh"] * 1000 == pytest.approx(5.0, abs=1e-3)
     assert totals["desalination_displaced_gwh"] * 1000 == pytest.approx(5.0, abs=1e-3)
