@@ -163,7 +163,7 @@ Energy balance at the central value, GWh over the 22 months (total rows of
 |---|---:|---:|---:|
 | Curtailment available | 359.1 | 359.1 | 359.1 |
 | Spilled above the 220 MW pump rating | 13.8 | 13.8 | 13.8 |
-| Spilled within the rating, reservoir full | 54.4 | 72.3 | 54.4 |
+| Spilled within the rating: reservoir full, or not pumped by the linear programme | 54.4 | 72.3 | 54.4 |
 | Pumped | 290.9 | 273.0 | 290.9 |
 | Delivered, equal to thermal displaced | 218.2 | 204.7 | 218.2 |
 | Losses | 72.7 | 68.2 | 72.7 |
@@ -281,7 +281,7 @@ uv run gcstorage curtailment --config configs/context_2019_2024.yaml
 # 90 dispatch runs, about 4.5 min on a laptop CPU
 uv run gcstorage download --only emission-factors
 uv run gcstorage chira
-# Rolling plan on oracle and split forecasts at the central point, about 20 s
+# Rolling plan on oracle and split forecasts at the central point, about 1.5 min
 uv run gcstorage chira-forecasts
 ```
 
