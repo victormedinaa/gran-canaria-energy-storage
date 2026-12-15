@@ -23,7 +23,7 @@ from gcstorage.pipeline import calibrated_hourly_file, days_of, load_hourly, sou
 from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, Policy, RollingPolicy
 from gcstorage.provenance import write_run_metadata
 from gcstorage.sources import build_generation_source
-from gcstorage.storage import StorageSpec, check_dispatch, dispatch_limits
+from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch, dispatch_limits
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +70,30 @@ def build_policy(name: str, forecast: ForecastConfig) -> Policy:
         return GreedyPolicy()
     if name == "perfect":
         return PerfectForesightPolicy()
-    forecaster = PersistenceClimatology(forecast.persistence_weight, forecast.climatology_days)
-    return RollingPolicy(forecaster, forecast.horizon_hours)
+    return RollingPolicy(naive_forecaster(forecast), forecast.horizon_hours)
+
+
+def naive_forecaster(forecast: ForecastConfig) -> PersistenceClimatology:
+    """Return the forecaster the rolling policy plans on."""
+    return PersistenceClimatology(forecast.persistence_weight, forecast.climatology_days)
+
+
+def central_plant(config: ChiraConfig) -> StorageSpec:
+    """Return the plant at central storage and efficiency."""
+    return StorageSpec(
+        config.storage.central_energy_mwh,
+        config.storage.pump_mw,
+        config.storage.turbine_mw,
+        config.storage.central_efficiency,
+    )
+
+
+def headline_limits(conditions: pd.DataFrame, config: ChiraConfig) -> DispatchLimits:
+    """Return the plant's hourly limits on ``conditions`` under the headline scenario."""
+    headline = config.scenarios[0]
+    return dispatch_limits(
+        conditions, CURTAILMENT_COLUMN, headline.rule, headline.floor_relaxation_mw
+    )
 
 
 def load_chira_inputs(config: ChiraConfig) -> ChiraInputs:
@@ -153,16 +175,8 @@ def central_policies(conditions: pd.DataFrame, config: ChiraConfig) -> pd.DataFr
     Runs the headline scenario on ``conditions`` only; the smoke command uses it on the
     sample week, which has no emission data.
     """
-    headline = config.scenarios[0]
-    limits = dispatch_limits(
-        conditions, CURTAILMENT_COLUMN, headline.rule, headline.floor_relaxation_mw
-    )
-    plant = StorageSpec(
-        config.storage.central_energy_mwh,
-        config.storage.pump_mw,
-        config.storage.turbine_mw,
-        config.storage.central_efficiency,
-    )
+    limits = headline_limits(conditions, config)
+    plant = central_plant(config)
     totals = {}
     for name in config.policies:
         dispatch = build_policy(name, config.forecast).dispatch(limits, plant)

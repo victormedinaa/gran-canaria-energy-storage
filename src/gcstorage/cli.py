@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 
 from gcstorage.cache import RawCache
 from gcstorage.chira import central_policies, run_chira
+from gcstorage.chira_forecast import run_forecast_diagnostic
 from gcstorage.config import RunConfig, load_chira_config, load_config
 from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.emissions import CanaryEmissionFactors
@@ -107,6 +108,13 @@ def _add_chira(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     chira.add_argument("--config", type=Path, default=CHIRA_CONFIG, help="Chira config")
     chira.set_defaults(handler=_chira)
+    diagnostic = commands.add_parser(
+        "chira-forecasts",
+        help="rerun the central rolling plan with oracle and split forecasts, against greedy "
+        "and perfect foresight",
+    )
+    diagnostic.add_argument("--config", type=Path, default=CHIRA_CONFIG, help="Chira config")
+    diagnostic.set_defaults(handler=_chira_forecasts)
 
 
 def _add_official_series(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -359,6 +367,15 @@ def _chira(args: argparse.Namespace) -> None:
     sys.stdout.write("Counterfactual: Salto de Chira is not operating.\n")
     with pd.option_context("display.width", 160):
         sys.stdout.write(summary.to_string(index=False, float_format=lambda v: f"{v:.2f}") + "\n")
+    sys.stdout.write(f"outputs: {config.output_dir}\n")
+
+
+def _chira_forecasts(args: argparse.Namespace) -> None:
+    config = load_chira_config(args.config)
+    table = run_forecast_diagnostic(config)
+    sys.stdout.write("Counterfactual: Salto de Chira is not operating.\n")
+    with pd.option_context("display.width", 200):
+        sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.2f}") + "\n")
     sys.stdout.write(f"outputs: {config.output_dir}\n")
 
 

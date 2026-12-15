@@ -5,7 +5,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from gcstorage.chira_metrics import dispatch_metrics
-from gcstorage.forecast import PersistenceClimatology
+from gcstorage.forecast import OracleForecaster, PersistenceClimatology, SplitForecaster
 from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, Policy, RollingPolicy
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch, dispatch_limits
 
@@ -149,3 +149,16 @@ def test_forecast_blends_yesterday_with_recent_mean() -> None:
     )
     assert forecast.absorbable_mw.tolist() == [7.5, 7.5]
     assert forecast.displaceable_mw.tolist() == [2.0, 2.0]
+
+
+def test_oracle_and_split_forecasts_take_each_limit_from_its_source() -> None:
+    limits = daily_cycle(days=3, seed=4)
+    target = limits.index[30:40]
+    history = limits.before(target[0])
+    naive = PersistenceClimatology()
+    oracle = OracleForecaster(limits).forecast(history, target)
+    assert np.array_equal(oracle.absorbable_mw, limits.absorbable_mw[target])
+    assert np.array_equal(oracle.displaceable_mw, limits.displaceable_mw[target])
+    split = SplitForecaster(naive, OracleForecaster(limits)).forecast(history, target)
+    assert np.array_equal(split.absorbable_mw, naive.forecast(history, target).absorbable_mw)
+    assert np.array_equal(split.displaceable_mw, limits.displaceable_mw[target])

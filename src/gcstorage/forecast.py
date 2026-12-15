@@ -70,3 +70,48 @@ class PersistenceClimatology:
     def _by_hour(history: pd.Series, after: pd.Timestamp) -> pd.Series:
         window = history[pd.DatetimeIndex(history.index) > after]
         return window.groupby(pd.DatetimeIndex(window.index).hour).mean()
+
+
+@dataclass(frozen=True)
+class OracleForecaster:
+    """The realised limits on the target hours: a perfect forecast, for diagnostics only.
+
+    It reads hours after the decision time by design, so it measures how much of the
+    rolling plan's shortfall a better forecast would recover; it is never a headline
+    policy.
+
+    Attributes
+    ----------
+    realised
+        The limits the plan is executed against.
+    """
+
+    realised: DispatchLimits
+
+    def forecast(self, history: DispatchLimits, target: pd.DatetimeIndex) -> DispatchLimits:
+        """Return the realised limits on ``target``."""
+        return DispatchLimits(
+            self.realised.absorbable_mw.reindex(target),
+            self.realised.displaceable_mw.reindex(target),
+        )
+
+
+@dataclass(frozen=True)
+class SplitForecaster:
+    """Absorbable limit from one forecaster, displaceable limit from another.
+
+    Attributes
+    ----------
+    absorbable, displaceable
+        The forecasters each limit is taken from.
+    """
+
+    absorbable: Forecaster
+    displaceable: Forecaster
+
+    def forecast(self, history: DispatchLimits, target: pd.DatetimeIndex) -> DispatchLimits:
+        """Return the combined forecast on ``target``."""
+        return DispatchLimits(
+            self.absorbable.forecast(history, target).absorbable_mw,
+            self.displaceable.forecast(history, target).displaceable_mw,
+        )

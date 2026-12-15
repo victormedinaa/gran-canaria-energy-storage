@@ -10,11 +10,14 @@ from gcstorage.chira import (
     CURTAILMENT_COLUMN,
     METRICS,
     ChiraInputs,
+    central_plant,
     central_policies,
+    headline_limits,
     headline_summary,
     run_keys,
     run_one,
 )
+from gcstorage.chira_forecast import forecast_diagnostic
 from gcstorage.chira_metrics import TOTAL_LABEL
 from gcstorage.config import ChiraConfig, load_chira_config
 from gcstorage.official import MONTH_LABEL
@@ -129,3 +132,16 @@ def test_central_policies_order_by_foresight_without_co2() -> None:
     displaced = table["displaced_gwh"]
     assert displaced["perfect"] >= displaced["rolling"] - 1e-9
     assert displaced["rolling"] > 0
+
+
+def test_forecast_diagnostic_runs_every_forecaster_and_greedy_equals_perfect() -> None:
+    config = small_config()
+    limits = headline_limits(synthetic_inputs(days=10).conditions[CONFIG.shapes[0]], config)
+    table = forecast_diagnostic(limits, central_plant(config), config.forecast)
+    rolling = [f"rolling_{name}" for name in ("naive", "oracle", "oracle_displaceable")]
+    assert list(table.index) == ["greedy", "perfect", *rolling, "rolling_oracle_absorbable"]
+    displaced = table["displaced_gwh"]
+    assert displaced["perfect"] == pytest.approx(displaced["greedy"], abs=1e-9)
+    assert (displaced <= displaced["perfect"] + 1e-9).all()
+    balance = table["displaced_gwh"] + table["losses_gwh"] + table["end_stock_gwh"]
+    assert np.allclose(table["absorbed_gwh"], balance, atol=1e-9)
