@@ -33,6 +33,7 @@ INDICATORS: Final[Mapping[str, int]] = {
     col.SOLAR_PV: 1748,
     col.HYDRO: 1749,
 }
+CO2_INDICATOR: Final = 10356
 _CANARY: Final = ZoneInfo(col.LOCAL_TZ)
 CANARY_CLOCK_CORRECTION: Final = pd.Timedelta(hours=1)
 FETCH_LEAD: Final = timedelta(hours=2)
@@ -86,6 +87,34 @@ def corrected_clock(series: pd.Series) -> pd.Series:
     return series.set_axis(pd.DatetimeIndex(series.index) + CANARY_CLOCK_CORRECTION)
 
 
+def fetch_window(
+    http: PoliteHttp, token: SecretToken, indicator: int, first: date, after: date
+) -> str:
+    """Return the validated response for Canary-local days ``first`` up to ``after``.
+
+    The window opens ``FETCH_LEAD`` early and closes ``FETCH_LEAD`` late so that the first
+    and last local hours survive the clock correction.
+
+    Raises
+    ------
+    SchemaError
+        If the body is not an indicator response.
+    """
+    start = datetime.combine(first, time(), _CANARY) - FETCH_LEAD
+    end = datetime.combine(after, time(), _CANARY) + FETCH_LEAD
+    body = http.get_text(
+        ESIOS_URL.format(indicator=indicator),
+        {
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "geo_ids[]": str(GRAN_CANARIA_GEO_ID),
+        },
+        headers=esios_headers(token),
+    )
+    parse_indicator_body(body, GRAN_CANARIA_GEO_ID)
+    return body
+
+
 def _month_start(day: date) -> date:
     return day.replace(day=1)
 
@@ -133,24 +162,64 @@ class IndicatorMonths:
             return
         if self._http is None or self._token is None:
             raise MissingCacheError("this source was built without an HTTP client and token")
-        start = datetime.combine(month, time(), _CANARY) - FETCH_LEAD
-        end = datetime.combine(_next_month(month), time(), _CANARY) + timedelta(hours=2)
-        body = self._http.get_text(
-            ESIOS_URL.format(indicator=self.indicator),
-            {
-                "start_date": start.isoformat(),
-                "end_date": end.isoformat(),
-                "geo_ids[]": str(GRAN_CANARIA_GEO_ID),
-            },
-            headers=esios_headers(self._token),
-        )
-        parse_indicator_body(body, GRAN_CANARIA_GEO_ID)
+        body = fetch_window(self._http, self._token, self.indicator, month, _next_month(month))
         self._cache.write(self.cache_key(month), body)
 
     def series(self, month: date) -> pd.Series:
         """Return the cached ``month`` on corrected UTC time stamps."""
         body = self._cache.read(self.cache_key(month))
         return corrected_clock(parse_indicator_body(body, GRAN_CANARIA_GEO_ID))
+
+
+class IndicatorDays:
+    """One real-time e·sios indicator for Gran Canaria, cached per Canary-local day.
+
+    For indicators too heavy to request a month at a time, such as 10356 (CO2 of
+    real-time generation), whose monthly requests time out.
+    """
+
+    def __init__(
+        self,
+        indicator: int,
+        cache: RawCache,
+        http: PoliteHttp | None = None,
+        token: SecretToken | None = None,
+    ) -> None:
+        self.indicator = indicator
+        self._cache = cache
+        self._http = http
+        self._token = token
+
+    def cache_key(self, day: date) -> str:
+        """Return the cache key of the response for ``day``."""
+        return f"esios/lead2h/{self.indicator}/daily/{day:%Y-%m-%d}.json"
+
+    def is_cached(self, day: date) -> bool:
+        """Return whether ``day`` is cached."""
+        return self._cache.contains(self.cache_key(day))
+
+    def fetch(self, day: date) -> None:
+        """Download ``day`` unless cached.
+
+        Raises
+        ------
+        MissingCacheError
+            If no HTTP client and token were given.
+        """
+        if self.is_cached(day):
+            return
+        if self._http is None or self._token is None:
+            raise MissingCacheError("this source was built without an HTTP client and token")
+        body = fetch_window(self._http, self._token, self.indicator, day, day + timedelta(1))
+        self._cache.write(self.cache_key(day), body)
+
+    def series(self, day: date) -> pd.Series:
+        """Return the cached values of the local ``day`` on corrected UTC time stamps."""
+        series = corrected_clock(
+            parse_indicator_body(self._cache.read(self.cache_key(day)), GRAN_CANARIA_GEO_ID)
+        )
+        selected: pd.Series = series[local_dates(pd.DatetimeIndex(series.index)) == day]
+        return selected
 
 
 class EsiosSource:

@@ -18,7 +18,7 @@ from gcstorage.config import RunConfig, load_chira_config, load_config
 from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.emissions import CanaryEmissionFactors
 from gcstorage.errors import GcStorageError, NoValidCurveError
-from gcstorage.esios import TOKEN_VARIABLE
+from gcstorage.esios import CO2_INDICATOR, TOKEN_VARIABLE, IndicatorDays
 from gcstorage.http import RetryPolicy
 from gcstorage.indicator_info import IndicatorInfo
 from gcstorage.official import OfficialCurtailmentArchive, annual_totals
@@ -167,11 +167,12 @@ def _add_download(commands: argparse._SubParsersAction[argparse.ArgumentParser])
     download.add_argument("--stride", type=int, default=1, help="download every N-th day")
     download.add_argument(
         "--only",
-        choices=("all", "generation", "weather", "official", "emission-factors"),
+        choices=("all", "generation", "weather", "official", "emission-factors", "co2"),
         default="all",
         help="restrict the download to one kind of data; 'all' is generation and weather, "
-        "'official' is e·sios monthly curtailment (needs ESIOS_TOKEN) and 'emission-factors' "
-        "REData yearly CO2 and generation by technology for the Canary system",
+        "'official' is e·sios monthly curtailment (needs ESIOS_TOKEN), 'emission-factors' "
+        "REData yearly CO2 and generation by technology for the Canary system, and 'co2' "
+        "e·sios 10356, Gran Canaria real-time CO2, one request per day (needs ESIOS_TOKEN)",
     )
     download.add_argument(
         "--min-interval", type=float, default=1.0, help="seconds between request starts"
@@ -269,6 +270,25 @@ def _download(args: argparse.Namespace) -> None:
         _download_official(config, start, end, policy)
     if args.only == "emission-factors":
         _download_emission_factors(config, start, end, policy)
+    if args.only == "co2":
+        _download_co2(config, day_range(start, end, args.stride), policy)
+
+
+def _download_co2(config: RunConfig, days: Sequence[date], policy: RetryPolicy) -> None:
+    token = SecretToken.from_env(TOKEN_VARIABLE)
+    source = IndicatorDays(
+        CO2_INDICATOR, RawCache(config.data.cache_dir), build_http(policy, token), token
+    )
+    report = download_days(source, days)
+    logger.info(
+        "co2 (e·sios %d): %d fetched, %d already cached, %d failed",
+        CO2_INDICATOR,
+        len(report.fetched),
+        len(report.skipped),
+        len(report.failed),
+    )
+    if report.failed:
+        logger.warning("failed days, rerun to retry: %s", ", ".join(map(str, report.failed[:20])))
 
 
 def _download_official(config: RunConfig, start: date, end: date, policy: RetryPolicy) -> None:
