@@ -17,3 +17,8 @@ data/raw/
 results/*
 !results/reconcile/
 !results/curtailment_2025_sampled/
+!results/official_2025/
+!results/official_2025_month_floor/
+!results/crosscheck/
+!results/curtailment_2025_esios/
+!results/curtailment_2025_esios_month_floor/
