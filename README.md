@@ -6,7 +6,9 @@
 
 Hour-by-hour estimate of how much wind and solar energy the isolated Gran Canaria
 power system throws away, built on Red Eléctrica's observed 5-minute dispatch and ERA5
-weather, as the input to a counterfactual of the Salto de Chira pumped-storage plant.
+weather, and two uses for it on the same inputs: rescheduling the island's desalination
+plants, the lever the Cabildo controls, and the Salto de Chira pumped-storage plant,
+which it does not.
 
 ## Question
 
@@ -22,10 +24,17 @@ publishes official monthly curtailment for Gran Canaria. 2019 to 2024 are contex
    specification (200 MW turbine, 220 MW pump, 3.5 GWh) have displaced under different
    operating policies? Salto de Chira is not operating, so every storage number is a
    counterfactual on observed data.
+3. How much of the same curtailment could the island's seawater desalination plants have
+   absorbed by moving production within each day, inside their spare capacity and
+   product-water storage, and what thermal energy would that have displaced, next to
+   Chira and together with it? Down to which spare capacity does the benefit survive?
+   No plant's hourly load or tank is public, so this is a scenario study with every
+   fleet parameter swept.
 
-Both questions are answered below for the headline period. The storage results are
-written per month and per policy so that a second use of the same surplus, such as
-desalination, can later be compared against them on the same inputs.
+The Consejo Insular de Aguas, an autonomous body of the Cabildo, runs four desalination
+plants and plans the rest; Red Eléctrica builds and will operate Chira. So the last
+question sets the lever the Cabildo controls against storage it does not. All three are
+answered below for the headline period.
 
 ## Results so far
 
@@ -131,7 +140,7 @@ stamps run one hour early: PV peaked at 11.9 h UTC against solar noon near 13 h
 |---|---:|---:|---:|
 | Official curtailment (GWh) | not published | 214.9 | 145.4 |
 | Calibrated hourly curtailment (GWh) | none, raw estimate only (lower bound) | 214.9 | 144.8 |
-| Thermal displaced, CO2 avoided, by policy | not in scope | 22 months together, next section | |
+| Thermal displaced, CO2 avoided, by policy | not in scope | 22 months together, below | 22 months together, below |
 
 ## Salto de Chira, counterfactual
 
@@ -215,6 +224,138 @@ energy):
 
 Monthly rows for every run are in `results/chira/runs.csv`.
 
+## Desalination rescheduling, scenario study
+
+**Scenario study: no plant's hourly load, spare capacity or tank volume is public, so
+every fleet parameter is swept.** On the same calibrated curtailment, the whole island's
+seawater desalination, moving production within each day, would have displaced about
+14 GWh of thermal generation over the 22 months at 10 % spare capacity, against 218 GWh
+for Chira. The benefit grows almost linearly with spare capacity, reaches 38 GWh at 25 %,
+and is zero at zero spare capacity or with no product-water tank.
+
+I model two fleets, each as one aggregate load (`results/desalination/fleets.csv`;
+sources in `docs/decisions.md` sections 26 and 27):
+
+| Fleet | Water, m3/day | Source | Energy, GWh/yr at 3.76 to 4.1 kWh/m3 | Mean load, MW | Spare power at 10 %, MW |
+|---|---:|---|---:|---:|---:|
+| `ciagc`: the Consejo Insular de Aguas' four plants | 43,000 | Cabildo president, 2025 | 59.0 to 64.3 | 7.0 | 0.8 |
+| `island`: all seawater desalination | 233,151 | Plan Hidrológico, 85.1 hm3 in 2019 | 320.0 to 348.9 | 38.2 | 4.2 |
+
+The 350 GWh/yr often quoted for the island (Montesdeoca-Martínez and Velázquez-Medina
+2023, citing Borge-Diez et al. 2021) sits at the top of this range. I could not open the
+cited paper to check its origin or island scope, so I derive the load from volume times
+specific energy instead.
+
+Totals over the 22 months at central values: central shape, 3.93 kWh/m3, 10 % spare
+capacity, a 12-hour tank, flat baseline. Range: three hourly shapes times three specific
+energies (`results/desalination/headline_summary.csv`):
+
+| Scenario study | Greedy rule | Rolling day-ahead plan | Perfect foresight |
+|---|---:|---:|---:|
+| Island fleet: curtailment absorbed, GWh | 14.4 (11.9 to 28.6) | 14.6 (12.2 to 29.0) | 14.4 (11.9 to 27.3) |
+| Island fleet: thermal displaced, GWh | 13.9 (10.7 to 25.9) | 14.1 (11.3 to 26.6) | 14.4 (11.9 to 27.3) |
+| Island fleet: CO2 avoided, t, Canary-wide factors, pro rata | 9,458 (7,277 to 17,669) | 9,411 (7,491 to 17,987) | 9,906 (8,183 to 18,722) |
+| Island fleet: CO2 avoided, t, most-emitting unit first | 12,607 (9,758 to 23,807) | 10,963 (8,233 to 23,052) | 13,102 (10,847 to 24,862) |
+| Council plants: curtailment absorbed, GWh | 2.71 (2.19 to 5.43) | 2.75 (2.26 to 5.48) | 2.75 (2.20 to 5.26) |
+| Council plants: thermal displaced, GWh | 2.64 (1.97 to 4.99) | 2.69 (2.13 to 5.07) | 2.75 (2.20 to 5.26) |
+| Council plants: CO2 avoided, t, pro rata | 1,805 (1,347 to 3,404) | 1,777 (1,401 to 3,413) | 1,890 (1,518 to 3,610) |
+
+Shifting load has no round-trip loss. Under perfect foresight every MWh absorbed
+displaces one MWh of thermal output; Chira returns 0.75 MWh per MWh pumped at the central
+efficiency. That is not enough to make up for size: at 10 % spare capacity the island
+fleet can raise its load by 4.2 MW, while Chira's pump takes 220 MW.
+
+Energy balance for the island fleet at central values, GWh (`headline_summary.csv`,
+`central` column; months of UTC days in `runs.csv`):
+
+| Scenario study | Greedy rule | Rolling day-ahead plan | Perfect foresight |
+|---|---:|---:|---:|
+| Curtailment available | 359.1 | 359.1 | 359.1 |
+| Spilled above the fleet's spare power | 344.2 | 344.2 | 344.2 |
+| Spilled within it: tank, end of day or policy | 0.46 | 0.27 | 0.45 |
+| Absorbed | 14.42 | 14.61 | 14.43 |
+| Thermal output reduced above its floor | 13.87 | 38.89 | 14.43 |
+| Thermal output added to return load | 0.00 | 24.75 | 0.00 |
+| Curtailment induced by a forced cut | 0.55 | 0.47 | 0.00 |
+| Thermal displaced, net | 13.87 | 14.14 | 14.43 |
+| Thermal energy above the floor, displaceable | 1,496.9 | 1,496.9 | 1,496.9 |
+
+Available equals absorbed plus both spills, absorbed equals net displaced plus induced
+curtailment, and net displaced equals reduced minus added, in every one of the 432 runs
+and every month, to the 0.0001 GWh rounding of the file. Spare power is the binding
+limit: 96 % of the curtailment arrives above it. The greedy rule cannot see whether
+thermal room will come after it raises load, so on some days it has to cut load where
+thermal output is already at its floor, which curtails renewables again (0.55 GWh). The
+rolling plan lowers load before forecast curtailment that then does not come and has to
+raise it again with thermal output (24.8 GWh); the net effect still lands between greedy
+and perfect foresight.
+
+**Where the benefit disappears.** Thermal energy displaced under perfect foresight, flat
+baseline, central shape and specific energy, 22 months
+(`results/desalination/spare_sweep.csv`):
+
+| Spare capacity | 0 | 2.5 % | 5 % | 10 % | 15 % | 20 % | 25 % |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Island, 6 h tank, GWh | 0.00 | 3.49 | 7.06 | 14.43 | 22.07 | 28.97 | 36.00 |
+| Island, 12 h or 24 h tank, GWh | 0.00 | 3.49 | 7.06 | 14.43 | 22.24 | 30.22 | 38.17 |
+| Council plants, 12 h or 24 h tank, GWh | 0.00 | 0.65 | 1.32 | 2.75 | 4.28 | 5.89 | 7.53 |
+
+With no tank every value is 0.00. The benefit falls in proportion to spare capacity and
+only reaches zero at zero; it does not have a threshold below which it collapses. A
+drought year in which the plants run flat out removes it entirely. The tank matters only
+above 10 % spare capacity, and 12 hours of production already hold everything a day
+needs. On the 2021 plan's table the council's four plants have 40,000 m3/day of capacity
+against the 43,000 m3/day the Cabildo reports producing, so on those figures they have
+no spare capacity at all (`docs/decisions.md` section 27).
+
+![Figure 2: thermal energy displaced against spare-capacity fraction](docs/figures/desalination_spare_capacity.png)
+
+**The tariff calendar does not keep desalination away from most curtailment.** The
+Canary network-tariff calendar (BOE-A-2020-1066 art. 7) makes 10:00 to 15:00 and 18:00
+to 22:00 on weekdays the dearest hours, and the one plant profile on record falls during
+the day. I expected that to push load away from curtailed hours. That expectation is my
+inference from those two sources, and the data do not support it: weekday peak periods
+are 26.8 % of the hours but hold 13.4 % of curtailed energy under the central shape and
+19.7 % and 21.9 % under the other two, because most curtailment falls at night and in the
+afternoon (`results/desalination/curtailment_by_local_hour.csv`). A tariff-shaped
+baseline, with peak hours at half the load of the others, displaces less than a flat
+one under perfect foresight: 11.8 GWh (11.3 to 23.3) for the island and 2.29 GWh for the
+council plants, because it uses up the spare power at night when the wind is curtailed.
+
+## The lever the Cabildo controls versus storage it does not
+
+**Counterfactual: Salto de Chira is not operating. Desalination: scenario study.** Run
+after Chira, desalination absorbs little of what Chira spills, because both want the
+same hours. Island fleet at central values, central shape, flat baseline, GWh
+(`results/desalination/combined.csv`, `gcstorage desalination-combined`):
+
+| Order | Policy | Chira displaced | Desalination displaced | Combined displaced |
+|---|---|---:|---:|---:|
+| Chira alone | perfect foresight | 218.16 | | 218.16 |
+| Desalination alone | perfect foresight | | 14.43 | 14.43 |
+| Chira, then desalination | perfect foresight | 218.16 | 0.59 | 218.75 |
+| Desalination, then Chira | perfect foresight | 207.28 | 14.43 | 221.71 |
+| One programme over both | perfect foresight | 212.11 | 9.74 | 221.85 |
+| Chira, then desalination | greedy | 218.16 | 0.38 | 218.54 |
+| Desalination, then Chira | greedy | 207.47 | 13.87 | 221.34 |
+| Chira, then desalination | rolling | 204.75 | 1.91 | 206.66 |
+| Desalination, then Chira | rolling | 194.35 | 14.14 | 208.49 |
+
+Of the 68.2 GWh Chira leaves unpumped at the central point (13.8 GWh above its pump
+rating and 54.4 GWh with the reservoir full or not pumped), desalination at 10 % spare
+capacity absorbs 0.59 GWh under perfect foresight: 0.49 GWh of the first and 0.10 GWh of
+the second. The greedy rule absorbs 3.00 GWh but has to give 2.61 GWh back as induced
+curtailment, because Chira's turbine has already used the thermal room in the hours
+after. The council's plants alone absorb 0.11 GWh of it.
+
+The order matters by about 3 GWh. Desalination first displaces 221.7 GWh in all, 3.0 GWh
+more than Chira first, because every MWh desalination takes is lossless while Chira would
+have lost a quarter of it; one programme over both reaches 221.9 GWh. Over the three
+shapes and both baselines, combined displacement spans 216.6 to 227.5 GWh with Chira
+first, 219.2 to 233.0 GWh with desalination first and 219.5 to 233.3 GWh jointly, under
+perfect foresight. With the council's plants instead of the island fleet, the joint
+programme adds 0.7 GWh to Chira at the central point (218.88 GWh).
+
 ## Quickstart
 
 ```bash
@@ -226,9 +367,10 @@ uv run gcstorage smoke
 
 `smoke` runs offline on the committed week (local days 2024-06-01 to 2024-06-07): it
 merges the 5-minute files into hours, fits the curtailment model on that week only,
-then dispatches a 3.5 GWh plant on that week's raw estimate under the three policies.
-It writes `results/smoke/` (with `headline.csv`) and `docs/figures/smoke_curtailment.png`
-and prints both tables. It takes about 2 s on a laptop CPU. A week is too short to fit
+then dispatches a 3.5 GWh plant on that week's raw estimate under the three policies and
+reschedules both desalination fleets at central values. It writes `results/smoke/` (with
+`headline.csv` and `desalination.csv`) and `docs/figures/smoke_curtailment.png` and
+prints the three tables. It takes about 2 s on a laptop CPU. A week is too short to fit
 the model well, so the printed numbers are a pipeline check and not a result.
 
 ![Smoke week](docs/figures/smoke_curtailment.png)
@@ -283,6 +425,12 @@ uv run gcstorage download --only emission-factors
 uv run gcstorage chira
 # Rolling plan on oracle and split forecasts at the central point, about 1.5 min
 uv run gcstorage chira-forecasts
+
+# Desalination rescheduling, scenario study, on the same inputs as Chira
+# 432 runs and Figure 2, about 2 min 40 s on a laptop CPU
+uv run gcstorage desalination
+# Chira and desalination in both orders and jointly, 84 pairs, about 1 min 50 s
+uv run gcstorage desalination-combined
 ```
 
 e·sios months cached before the fetch window started two hours early lack their first
@@ -353,6 +501,17 @@ flowchart LR
   day-ahead wind, PV or curtailment forecast for Gran Canaria, so the rolling plan
   forecasts its limits as half yesterday's value and half the 28-day mean of the same
   hour.
+- **Desalination.** Each fleet is one load with a baseline (flat, or lower in the
+  weekday tariff-peak hours), a power limit of mean load over one minus the spare
+  fraction, and a product-water tank of so many hours of mean production that starts
+  each UTC day half full. Each day keeps its water volume. Load rises only on
+  curtailment and falls only where thermal output is above its floor; a change that
+  cannot be matched (to close the day) is booked as thermal output added or curtailment
+  induced, so displacement only counts output above the floor. The three policies are
+  those of Chira on the same forecaster. Fleets reach the policies through a
+  `DesalinationFleet` interface; `RecordedFleet` reads hourly metered load and limits,
+  so the Consejo Insular de Aguas' plant data can replace the sweeps without changing
+  policies or reports.
 
 Design choices, sources and evidence are in [docs/decisions.md](docs/decisions.md).
 
@@ -365,7 +524,13 @@ scenarios with a larger renewable fleet, annual balances or representative days,
 published code. This repository works on the island's continuous observed dispatch, with
 code and a data sample anyone can rerun, and carries the curtailment uncertainty as a
 range. [Briongos et al. (2023)](https://doi.org/10.3390/su152316185) used the same REE
-service to simulate pumped storage on El Hierro, with rule-based dispatch.
+service to simulate pumped storage on El Hierro, with rule-based dispatch. The 2025
+curtailment report commissioned by the Cabildo's energy council ([CIEGC, 18-09-2026](https://www.energiagrancanaria.com/2026/09/18/el-cabildo-presenta-alegaciones-y-pide-reglas-electricas-que-premien-las-retribuciones-al-almacenamiento-y-las-renovables/);
+the report itself is not public) proposes hourly price signals for consumption but, as
+reported, quantifies no demand-side absorption and does not mention desalination.
+[Montesdeoca-Martínez and Velázquez-Medina (2023)](https://doi.org/10.3390/jmse11020353)
+study one desalination plant's own supply; here the island's desalination is set against
+the island's curtailment, hour by hour.
 
 ## Limitations
 
@@ -404,6 +569,11 @@ service to simulate pumped storage on El Hierro, with rule-based dispatch.
   it is 01:00 local time.
 - CO2 factors are yearly Canary-wide averages per technology, not Gran Canaria's or
   marginal ones. e·sios 10356, Gran Canaria's real-time CO2, timed out for whole months.
+- Desalination is a scenario study: one aggregate load per fleet, with spare capacity,
+  tank size, specific energy and baseline swept, not measured. No minimum on or off
+  time per train, no membrane or water-quality limit, no part-load efficiency and no
+  hourly water demand are modelled. Each UTC day keeps its volume, which is local
+  midnight only in winter. The island volume is 2019 production from the plan.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
 
@@ -433,6 +603,13 @@ results.
 - CO2: yearly Canary-wide average factors per technology, not marginal and not Gran
   Canaria's; two dispatch orders bracket which units are displaced.
 - Must-run scenarios: floor relaxations of 30 and 60 MW.
+- Desalination: spare capacity 0 to 25 % with 10 % central (swept); tank 0, 6, 12 and
+  24 h of mean production with 12 h central (swept); specific energy 3.93 kWh/m3 as the
+  midpoint of the sourced 3.76 to 4.1 (swept); tank half full at 00:00 UTC; tariff
+  baseline with weekday peak hours at half the load of the other hours; national
+  holidays ignored in the tariff calendar; specific energy constant across load levels;
+  one aggregate load per fleet with no minimum on or off time per train beyond the
+  hour.
 
 ## What did not work
 
@@ -464,6 +641,18 @@ what the committed rule stores, so the committed policy pumps on realised curtai
 and plans only generation. That variant came from a development run and is not kept as
 a results file; `docs/decisions.md` section 23 gives its numbers.
 
+A tariff-shaped desalination baseline was meant to show the current price signal
+pushing load away from curtailment. It does the opposite on these data: weekday peak
+periods hold only 13.4 % to 21.9 % of curtailed energy in 26.8 % of the hours, and the
+tariff baseline displaces less than a flat one (11.8 against 14.4 GWh for the island
+fleet), because it spends the night-time spare power that wind curtailment needs
+(`results/desalination/curtailment_by_local_hour.csv`).
+
+The rolling desalination plan lowers load ahead of forecast curtailment and has to
+raise it again with thermal output on 24.8 GWh when the curtailment does not come. A
+better forecast would remove that churn; with this naive one the plan nets 14.1 GWh,
+between greedy and perfect foresight.
+
 Monthly totals cannot say which hours were curtailed or why thermal output was held up.
 The hypothesis stays open. The capped calibrated series replaces the raw estimate until
 hourly curtailment or unit-level data exist.
@@ -486,6 +675,13 @@ hourly curtailment or unit-level data exist.
   `ESIOS_TOKEN`. The token is sent only as a request header and redacted from logs and
   errors.
 
+- Plan Hidrológico de Gran Canaria, third cycle, Propuesta de Proyecto de Plan,
+  Memoria, June 2021, Consejo Insular de Aguas de Gran Canaria: Tabla 117 (p. 233),
+  plant descriptions (pp. 181 to 189), 2019 resources by water body (p. 323); PDF
+  retrieved 2026-12-15.
+- BOE-A-2020-1066, art. 7, consolidated text of 05-02-2025, for the Canary tariff
+  periods; retrieved 2026-12-15.
+
 `data/sample/ATTRIBUTION.md` gives the licence terms of the committed sample. The MIT
 licence covers the code only.
 
@@ -507,6 +703,17 @@ licence covers the code only.
 - Red Eléctrica. [Energy storage: Salto de Chira](https://www.ree.es/en/ecological-transition/storage)
   (3.6 GWh, 200 MW turbine, 220 MW pump).
 - MITECO (28 March 2025), press release on Salto de Chira (3.5 GWh, 200 MW).
+- Montesdeoca-Martínez, F., Velázquez-Medina, S. (2023). Integration of a Geothermal
+  Plant in a System with High Renewable Energy Penetration for Desalination Plant
+  Self-Consumption. *Journal of Marine Science and Engineering* 11(2), 353.
+  doi:10.3390/jmse11020353.
+- Consejo Insular de Aguas de Gran Canaria (2021). [Plan Hidrológico de Gran Canaria,
+  tercer ciclo, Propuesta de Proyecto de Plan, Memoria](https://www.aguasgrancanaria.com/pdfs/Inundaciones/01-ES120_PH_PPP-Memoria.pdf).
+- [BOE-A-2020-1066](https://www.boe.es/buscar/act.php?id=BOE-A-2020-1066), art. 7
+  (periodos horarios), consolidated text of 05-02-2025.
+- Morales, A. (5 May 2025). [La seguridad hídrica de Gran Canaria](https://www.eldiario.es/canariasahora/opinion/seguridad-hidrica-gran-canaria_132_12270963.html).
+  elDiario.es; and [Seguridad hídrica](https://antoniomoralesgc.com/seguridad-hidrica/)
+  (11 April 2022).
 - REData, Red Eléctrica: Canary emissions and generation by technology, geo 8742,
   2025 and 2026.
 - Gobierno de Canarias (2025). [Anuario Energético de Canarias 2023](https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf).
