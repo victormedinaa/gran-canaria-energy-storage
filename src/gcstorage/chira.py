@@ -168,7 +168,7 @@ def run_one(key: RunKey, inputs: ChiraInputs, config: ChiraConfig) -> pd.DataFra
     )
     dispatch = build_policy(key.policy, config.forecast).dispatch(limits, plant)
     check_dispatch(dispatch, limits, plant)
-    metrics = dispatch_metrics(dispatch, limits, plant, _valuations(inputs))
+    metrics = dispatch_metrics(dispatch, limits, plant, valuations(inputs))
     for name, value in reversed(asdict(key).items()):
         metrics.insert(0, name, value)
     return metrics.reset_index(names=MONTH_LABEL)
@@ -190,7 +190,9 @@ def central_policies(conditions: pd.DataFrame, config: ChiraConfig) -> pd.DataFr
     return pd.DataFrame(totals).T.rename_axis("policy")
 
 
-def _valuations(inputs: ChiraInputs) -> dict[str, Co2Valuation]:
+def valuations(inputs: ChiraInputs) -> dict[str, Co2Valuation]:
+    """Return the pro-rata and most-emitting-first CO2 valuations of displaced thermal MW."""
+
     def pro_rata(displaced: pd.Series) -> pd.Series:
         return co2_avoided(displaced, inputs.thermal, inputs.factors, "pro_rata")
 

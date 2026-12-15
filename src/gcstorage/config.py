@@ -247,3 +247,67 @@ def load_chira_config(path: Path) -> ChiraConfig:
     """
     with path.open(encoding="utf-8") as handle:
         return ChiraConfig.model_validate(yaml.safe_load(handle))
+
+
+class FleetConfig(Frozen):
+    """A desalination fleet by its daily water production and the source of that figure."""
+
+    name: str
+    daily_volume_m3: float = Field(gt=0)
+    source: str
+
+
+class DesalinationConfig(Frozen):
+    """Desalination rescheduling over the calibrated curtailment, and its pairing with Chira.
+
+    Curtailment, thermal room, shapes, CO2 factors and the rolling forecaster come from
+    ``chira_config``, so both levers run on identical inputs. The sweep block runs every
+    spare fraction and tank size at the first shape and central specific energy; the band
+    block runs every shape and specific energy at the central spare fraction and tank.
+    ``combined_fleets`` are paired with Chira at central values.
+    """
+
+    name: str
+    output_dir: Path
+    chira_config: Path
+    figure: Path
+    fleets: tuple[FleetConfig, ...] = Field(min_length=1)
+    specific_energy_kwh_m3: tuple[float, ...] = Field(min_length=1)
+    central_specific_energy_kwh_m3: float = Field(gt=0)
+    spare_fraction: tuple[float, ...] = Field(min_length=1)
+    central_spare_fraction: float = Field(ge=0, lt=1)
+    tank_hours: tuple[float, ...] = Field(min_length=1)
+    central_tank_hours: float = Field(ge=0)
+    baselines: tuple[Literal["flat", "tariff"], ...] = Field(min_length=1)
+    tariff_peak_ratio: float = Field(0.5, gt=0, le=1)
+    tank_start_fraction: float = Field(0.5, ge=0, le=1)
+    policies: tuple[Literal["greedy", "rolling", "perfect"], ...] = Field(min_length=1)
+    combined_fleets: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _central_values_are_swept(self) -> Self:
+        pairs = (
+            (self.central_specific_energy_kwh_m3, self.specific_energy_kwh_m3),
+            (self.central_spare_fraction, self.spare_fraction),
+            (self.central_tank_hours, self.tank_hours),
+        )
+        if any(central not in values for central, values in pairs):
+            raise ValueError("every central value must be one of its swept values")
+        names = {fleet.name for fleet in self.fleets}
+        if not set(self.combined_fleets) <= names:
+            raise ValueError("combined_fleets must name configured fleets")
+        return self
+
+
+def load_desalination_config(path: Path) -> DesalinationConfig:
+    """Read and validate a YAML desalination configuration.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``path`` does not exist.
+    pydantic.ValidationError
+        If the content does not match :class:`DesalinationConfig`.
+    """
+    with path.open(encoding="utf-8") as handle:
+        return DesalinationConfig.model_validate(yaml.safe_load(handle))

@@ -15,11 +15,24 @@ from dotenv import load_dotenv
 from gcstorage.cache import RawCache
 from gcstorage.chira import central_policies, run_chira
 from gcstorage.chira_forecast import run_forecast_diagnostic
-from gcstorage.config import RunConfig, load_chira_config, load_config
+from gcstorage.config import (
+    RunConfig,
+    load_chira_config,
+    load_config,
+    load_desalination_config,
+)
+from gcstorage.desalination import (
+    SCENARIO_LABEL,
+    SPARE_SWEEP_FILE,
+    central_shifts,
+    run_combined,
+    run_desalination,
+)
 from gcstorage.download import day_range, download_days, last_good_day
 from gcstorage.emissions import CanaryEmissionFactors
 from gcstorage.errors import GcStorageError, NoValidCurveError
 from gcstorage.esios import CO2_INDICATOR, TOKEN_VARIABLE, IndicatorDays
+from gcstorage.figures import plot_spare_capacity
 from gcstorage.http import RetryPolicy
 from gcstorage.indicator_info import IndicatorInfo
 from gcstorage.official import OfficialCurtailmentArchive, annual_totals
@@ -51,6 +64,7 @@ OFFICIAL_OUTPUT = Path("results/official_headline")
 OFFICIAL_FIGURE = Path("docs/figures/official_vs_estimate_headline.png")
 OFFICIAL_SERIES = Path("results/official_erni/monthly_mwh.csv")
 CHIRA_CONFIG = Path("configs/chira.yaml")
+DESALINATION_CONFIG = Path("configs/desalination.yaml")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -85,6 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_indicator_info(commands)
     _add_crosscheck(commands)
     _add_chira(commands)
+    _add_desalination(commands)
     return parser
 
 
@@ -115,6 +130,27 @@ def _add_chira(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     diagnostic.add_argument("--config", type=Path, default=CHIRA_CONFIG, help="Chira config")
     diagnostic.set_defaults(handler=_chira_forecasts)
+
+
+def _add_desalination(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    grid = commands.add_parser(
+        "desalination",
+        help="scenario study: reschedule desalination load over the calibrated curtailment, "
+        "sweeping spare capacity, tank hours, specific energy and baseline; writes Figure 2",
+    )
+    grid.add_argument(
+        "--config", type=Path, default=DESALINATION_CONFIG, help="desalination config"
+    )
+    grid.set_defaults(handler=_desalination)
+    combined = commands.add_parser(
+        "desalination-combined",
+        help="pair the Chira counterfactual with desalination rescheduling in both orders "
+        "and jointly, at central fleet values",
+    )
+    combined.add_argument(
+        "--config", type=Path, default=DESALINATION_CONFIG, help="desalination config"
+    )
+    combined.set_defaults(handler=_desalination_combined)
 
 
 def _add_official_series(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -253,6 +289,10 @@ def _smoke_storage(output_dir: Path) -> None:
         "of the smoke week, a pipeline check and not a result.\n"
     )
     sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
+    shifts = central_shifts(conditions, load_desalination_config(DESALINATION_CONFIG))
+    shifts.to_csv(output_dir / "desalination.csv", float_format="%.4f")
+    sys.stdout.write(f"{SCENARIO_LABEL}; central fleet values on the same week, not a result.\n")
+    sys.stdout.write(shifts.to_string(float_format=lambda v: f"{v:.3f}") + "\n")
 
 
 def _download(args: argparse.Namespace) -> None:
@@ -377,6 +417,32 @@ def _chira_forecasts(args: argparse.Namespace) -> None:
     with pd.option_context("display.width", 200):
         sys.stdout.write(table.to_string(float_format=lambda v: f"{v:.2f}") + "\n")
     sys.stdout.write(f"outputs: {config.output_dir}\n")
+
+
+def _desalination(args: argparse.Namespace) -> None:
+    config = load_desalination_config(args.config)
+    summary = run_desalination(config)
+    sweep = pd.read_csv(config.output_dir / SPARE_SWEEP_FILE)
+    figure = plot_spare_capacity(sweep, config.central_spare_fraction, config.figure)
+    sys.stdout.write(f"{SCENARIO_LABEL}.\n")
+    central = summary.pivot_table(
+        index=["fleet", "baseline", "policy"], columns="metric", values="central"
+    )[["absorbed_gwh", "displaced_gwh", "co2_avoided_pro_rata_t"]]
+    with pd.option_context("display.width", 160):
+        sys.stdout.write(central.to_string(float_format=lambda v: f"{v:.2f}") + "\n")
+    sys.stdout.write(f"outputs: {config.output_dir}  figure: {figure}\n")
+
+
+def _desalination_combined(args: argparse.Namespace) -> None:
+    config = load_desalination_config(args.config)
+    table = run_combined(config)
+    sys.stdout.write(
+        "Counterfactual: Salto de Chira is not operating. Desalination: scenario study.\n"
+    )
+    columns = ["fleet", "baseline", "shape", "policy", "order", "combined_displaced_gwh"]
+    with pd.option_context("display.width", 160):
+        sys.stdout.write(table[columns].to_string(index=False, float_format="{:.2f}".format))
+    sys.stdout.write(f"\noutputs: {config.output_dir}\n")
 
 
 def _official_series(args: argparse.Namespace) -> None:

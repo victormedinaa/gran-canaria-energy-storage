@@ -154,3 +154,64 @@ def _energy_panel(axis: Axes, months: pd.DatetimeIndex, monthly: pd.DataFrame) -
 
 def _line(axis: Axes, months: pd.DatetimeIndex, values: pd.Series, color: str, label: str) -> None:
     axis.plot(months, values, color=color, linewidth=2, marker="o", markersize=5, label=label)
+
+
+SERIES_4: Final = "#f2a600"
+TANK_COLORS: Final = (TEXT_SECONDARY, SERIES_1, SERIES_2, SERIES_3, SERIES_4)
+
+
+def plot_spare_capacity(sweep: pd.DataFrame, central_spare: float, path: Path) -> Path:
+    """Plot thermal energy displaced against spare-capacity fraction, per tank size.
+
+    One panel per fleet, flat baseline. Solid lines are perfect foresight, dashed lines
+    the greedy rule; colour is the tank size in hours of mean production. Displacement
+    is zero at zero spare capacity and with no tank, which is where the benefit
+    disappears.
+    """
+    flat = sweep[sweep["baseline"] == "flat"]
+    fleets = list(dict.fromkeys(flat["fleet"]))
+    figure = Figure(figsize=(10, 4.5))
+    axes = figure.subplots(1, len(fleets), squeeze=False)[0]
+    for axis, fleet in zip(axes, fleets, strict=True):
+        _spare_panel(axis, flat[flat["fleet"] == fleet], central_spare)
+        axis.set_title(f"Fleet: {fleet}", color=TEXT_PRIMARY, fontsize=10, loc="left")
+    axes[0].set_ylabel("Thermal energy displaced, GWh over 22 months")
+    figure.suptitle(
+        "Scenario study: desalination rescheduling, Jan 2025 to Oct 2026, central shape",
+        color=TEXT_PRIMARY,
+        fontsize=11,
+    )
+    figure.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(path, dpi=DPI)
+    return path
+
+
+def _spare_panel(axis: Axes, sweep: pd.DataFrame, central_spare: float) -> None:
+    tanks = sorted(set(sweep["tank_hours"]))
+    for color, tank in zip(TANK_COLORS, tanks, strict=False):
+        for policy, style in (("perfect", "-"), ("greedy", "--")):
+            rows = sweep[(sweep["tank_hours"] == tank) & (sweep["policy"] == policy)]
+            rows = rows.sort_values("spare_fraction")
+            axis.plot(
+                rows["spare_fraction"],
+                rows["displaced_gwh"],
+                color=color,
+                linestyle=style,
+                linewidth=2 if policy == "perfect" else 1,
+                marker="o" if policy == "perfect" else None,
+                markersize=4,
+                label=f"{tank:g} h tank, {policy}",
+            )
+    axis.axvline(central_spare, color=TEXT_SECONDARY, linewidth=1, linestyle=":")
+    axis.annotate(
+        "zero at zero spare\ncapacity or no tank",
+        xy=(0.0, 0.0),
+        xytext=(0.03, 0.85),
+        textcoords="axes fraction",
+        color=TEXT_SECONDARY,
+        fontsize=8,
+        arrowprops={"arrowstyle": "->", "color": TEXT_SECONDARY, "linewidth": 0.8},
+    )
+    axis.set_xlabel("Spare-capacity fraction (dotted: central 0.10, assumed)")
+    _style(axis)

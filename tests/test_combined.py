@@ -1,0 +1,130 @@
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from gcstorage.combined import after_shift, joint, pair_totals, shift_first, storage_first
+from gcstorage.config import load_desalination_config
+from gcstorage.desalination import run_keys
+from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
+from gcstorage.forecast import PersistenceClimatology
+from gcstorage.load_shift import GreedyShift, PerfectForesightShift, RollingShift, ShiftPolicy
+from gcstorage.load_shift_metrics import account
+from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, RollingPolicy, StoragePolicy
+from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch
+
+from .helpers import REPO_ROOT
+
+PLANT = StorageSpec(energy_mwh=150.0, pump_mw=40.0, turbine_mw=35.0, round_trip_efficiency=0.75)
+FAMILIES: dict[str, tuple[StoragePolicy, ShiftPolicy]] = {
+    "greedy": (GreedyPolicy(), GreedyShift()),
+    "rolling": (RollingPolicy(PersistenceClimatology()), RollingShift(PersistenceClimatology())),
+    "perfect": (PerfectForesightPolicy(), PerfectForesightShift()),
+}
+
+
+def zero(_: pd.Series) -> pd.Series:
+    return _ * 0.0
+
+
+def limits_for(days: int, seed: int, peak_mw: float) -> DispatchLimits:
+    rng = np.random.default_rng(seed)
+    index = pd.date_range("2025-05-05", periods=days * 24, freq="1h", tz="UTC")
+    midday = (index.hour >= 11) & (index.hour <= 16)
+    curtailment = np.where(midday, rng.uniform(0, peak_mw, len(index)), 0.0)
+    room = np.where(midday, 0.0, rng.uniform(0, 40, len(index)))
+    return DispatchLimits(pd.Series(curtailment, index), pd.Series(room, index))
+
+
+def fleet_for(spare: float) -> SweptFleet:
+    return SweptFleet(FleetSpec(150_000.0, 4.0, spare, 12.0, BaselineProfile.TARIFF))
+
+
+@pytest.mark.parametrize("family", list(FAMILIES))
+@settings(max_examples=10, deadline=None)
+@given(seed=st.integers(0, 10_000), peak=st.floats(1.0, 120.0), spare=st.floats(0, 0.5))
+def test_pairs_never_absorb_more_than_the_curtailment(
+    family: str, seed: int, peak: float, spare: float
+) -> None:
+    limits = limits_for(3, seed, peak)
+    fleet = fleet_for(spare).schedule(limits.index)
+    storage_policy, shift_policy = FAMILIES[family]
+    dispatch = storage_policy.dispatch(limits, PLANT)
+    check_dispatch(dispatch, limits, PLANT)
+    pairs = [
+        storage_first(limits, dispatch, fleet, shift_policy),
+        shift_first(limits, (PLANT, fleet), FAMILIES[family]),
+    ]
+    if family == "perfect":
+        pairs.append(joint(limits, (PLANT, fleet)))
+    available = limits.absorbable_mw.sum() / 1000
+    for pair in pairs:
+        totals = pair_totals(pair, PLANT, zero)
+        assert totals["available_gwh"] == pytest.approx(available)
+        assert totals["net_absorbed_gwh"] <= available + 1e-9
+        hourly = account(pair.shift, pair.shift_limits)
+        taken = pair.dispatch.pump_mw + hourly.absorbed - hourly.induced_curtailment
+        assert (taken <= limits.absorbable_mw + 1e-6).all()
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_joint_optimum_is_at_least_either_perfect_order(seed: int) -> None:
+    limits = limits_for(4, seed, 80.0)
+    fleet = fleet_for(0.3).schedule(limits.index)
+    dispatch = PerfectForesightPolicy().dispatch(limits, PLANT)
+    combined = {
+        "storage_first": storage_first(limits, dispatch, fleet, PerfectForesightShift()),
+        "shift_first": shift_first(limits, (PLANT, fleet), FAMILIES["perfect"]),
+        "joint": joint(limits, (PLANT, fleet)),
+    }
+    displaced = {
+        name: pair_totals(pair, PLANT, zero)["combined_displaced_gwh"]
+        for name, pair in combined.items()
+    }
+    assert displaced["joint"] >= displaced["storage_first"] - 1e-7
+    assert displaced["joint"] >= displaced["shift_first"] - 1e-7
+
+
+def test_spill_split_adds_up_to_absorption_after_the_plant() -> None:
+    limits = limits_for(3, 7, 90.0)
+    fleet = fleet_for(0.4).schedule(limits.index)
+    dispatch = GreedyPolicy().dispatch(limits, PLANT)
+    totals = pair_totals(storage_first(limits, dispatch, fleet, GreedyShift()), PLANT, zero)
+    pump_limited = totals["desalination_from_pump_limited_gwh"]
+    other = totals["desalination_from_other_spill_gwh"]
+    assert pump_limited + other == pytest.approx(totals["desalination_absorbed_gwh"])
+    reverse = pair_totals(shift_first(limits, (PLANT, fleet), FAMILIES["greedy"]), PLANT, zero)
+    assert np.isnan(reverse["desalination_from_pump_limited_gwh"])
+
+
+def test_residual_after_shift_hands_back_induced_curtailment_and_added_thermal() -> None:
+    index = pd.date_range("2025-05-05", periods=3, freq="1h", tz="UTC")
+    limits = DispatchLimits(pd.Series([5.0, 0.0, 0.0], index), pd.Series([0.0, 1.0, 0.0], index))
+    fleet = SweptFleet(FleetSpec(24_000.0, 1.0, 0.5, 10.0, tank_start_fraction=0.0))
+    schedule = fleet.schedule(index)
+    shift = GreedyShift().dispatch(limits, schedule)
+    assert shift.delta_mw.tolist() == pytest.approx([1.0, -1.0, 0.0])
+    residual = after_shift(limits, shift)
+    assert residual.absorbable_mw.tolist() == pytest.approx([4.0, 0.0, 0.0])
+    assert residual.displaceable_mw.tolist() == pytest.approx([0.0, 0.0, 0.0])
+
+
+def test_committed_config_grid_has_sweep_and_band_blocks() -> None:
+    config = load_desalination_config(REPO_ROOT / "configs" / "desalination.yaml")
+    keys = run_keys(config, ("central", "high", "neutral"))
+    sweep = 2 * 2 * 3 * 7 * 4
+    band_extra = 2 * 2 * 3 * (3 * 3 - 1)
+    assert len(keys) == sweep + band_extra
+    assert len(set(keys)) == len(keys)
+    assert {key.shape for key in keys} == {"central", "high", "neutral"}
+
+
+def test_config_rejects_a_central_value_outside_its_sweep(tmp_path: Path) -> None:
+    text = (REPO_ROOT / "configs" / "desalination.yaml").read_text(encoding="utf-8")
+    path = tmp_path / "bad.yaml"
+    path.write_text(text.replace("central_tank_hours: 12.0", "central_tank_hours: 9.0"))
+    with pytest.raises(ValueError, match="central value"):
+        load_desalination_config(path)

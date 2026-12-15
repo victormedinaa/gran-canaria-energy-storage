@@ -1,0 +1,325 @@
+"""Composition root of the desalination rescheduling scenario study.
+
+Scenario study: no plant's hourly load, spare capacity or tank volume is public, so every
+fleet parameter is swept. The inputs are those of the Salto de Chira counterfactual
+(:mod:`gcstorage.chira`): the same calibrated curtailment shapes, the same thermal room
+above the floor under the headline rule, the same CO2 factors and the same naive
+forecaster.
+"""
+
+import itertools
+import logging
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
+from typing import Final
+
+import pandas as pd
+
+from gcstorage.chira import (
+    ChiraInputs,
+    build_policy,
+    central_plant,
+    headline_limits,
+    load_chira_inputs,
+    naive_forecaster,
+)
+from gcstorage.chira import valuations as chira_valuations
+from gcstorage.chira_metrics import TOTAL_LABEL
+from gcstorage.combined import ORDERS, joint, pair_totals, shift_first, storage_first
+from gcstorage.config import ChiraConfig, DesalinationConfig, load_chira_config
+from gcstorage.fleet import BaselineProfile, FleetSpec, SweptFleet
+from gcstorage.forecast import Forecaster
+from gcstorage.load_shift import (
+    GreedyShift,
+    PerfectForesightShift,
+    RollingShift,
+    ShiftPolicy,
+    check_shift,
+)
+from gcstorage.load_shift_metrics import FLOW_COLUMNS, shift_metrics
+from gcstorage.official import MONTH_LABEL
+from gcstorage.provenance import write_run_metadata
+from gcstorage.storage import Dispatch, DispatchLimits, check_dispatch
+
+logger = logging.getLogger(__name__)
+
+SCENARIO_LABEL: Final = "Scenario study: desalination load rescheduled within each day"
+METRICS: Final = (*FLOW_COLUMNS, "co2_avoided_pro_rata_t", "co2_avoided_most_emitting_first_t")
+COMBINED_FILE: Final = "combined.csv"
+SPARE_SWEEP_FILE: Final = "spare_sweep.csv"
+COMBINED_METADATA: Final = "combined_run.json"
+SWEEP_METRICS: Final = ("absorbed_gwh", "displaced_gwh", "spilled_above_spare_gwh")
+
+
+@dataclass(frozen=True)
+class ShiftKey:
+    """One point of the desalination grid."""
+
+    fleet: str
+    baseline: str
+    shape: str
+    policy: str
+    specific_energy_kwh_m3: float
+    spare_fraction: float
+    tank_hours: float
+
+
+@dataclass(frozen=True)
+class DesalinationInputs:
+    """Shared inputs: Chira's inputs, the headline limits per shape and the policies."""
+
+    chira: ChiraInputs
+    limits: Mapping[str, DispatchLimits]
+    policies: Mapping[str, ShiftPolicy]
+
+
+def build_shift_policies(forecaster: Forecaster) -> dict[str, ShiftPolicy]:
+    """Return one instance per policy name; the rolling one caches forecasts per limits."""
+    return {
+        "greedy": GreedyShift(),
+        "rolling": RollingShift(forecaster),
+        "perfect": PerfectForesightShift(),
+    }
+
+
+def fleet_spec(key: ShiftKey, config: DesalinationConfig) -> FleetSpec:
+    """Return the swept fleet of ``key``."""
+    volume = next(fleet.daily_volume_m3 for fleet in config.fleets if fleet.name == key.fleet)
+    return FleetSpec(
+        daily_volume_m3=volume,
+        specific_energy_kwh_m3=key.specific_energy_kwh_m3,
+        spare_fraction=key.spare_fraction,
+        tank_hours=key.tank_hours,
+        baseline=BaselineProfile(key.baseline),
+        tariff_peak_ratio=config.tariff_peak_ratio,
+        tank_start_fraction=config.tank_start_fraction,
+    )
+
+
+def run_keys(config: DesalinationConfig, shapes: tuple[str, ...]) -> list[ShiftKey]:
+    """Return the sweep block, then the band block points not already in it."""
+    sweep = [
+        ShiftKey(
+            fleet.name,
+            baseline,
+            shapes[0],
+            policy,
+            config.central_specific_energy_kwh_m3,
+            spare,
+            tank,
+        )
+        for fleet in config.fleets
+        for baseline in config.baselines
+        for policy in config.policies
+        for spare in config.spare_fraction
+        for tank in config.tank_hours
+    ]
+    band = [
+        ShiftKey(
+            fleet.name,
+            baseline,
+            shape,
+            policy,
+            energy,
+            config.central_spare_fraction,
+            config.central_tank_hours,
+        )
+        for fleet in config.fleets
+        for baseline in config.baselines
+        for policy in config.policies
+        for shape in shapes
+        for energy in config.specific_energy_kwh_m3
+    ]
+    return list(dict.fromkeys(sweep + band))
+
+
+def load_desalination_inputs(chira: ChiraConfig) -> DesalinationInputs:
+    """Read Chira's inputs and build the headline limits per shape once."""
+    inputs = load_chira_inputs(chira)
+    limits = {shape: headline_limits(frame, chira) for shape, frame in inputs.conditions.items()}
+    return DesalinationInputs(
+        inputs, limits, build_shift_policies(naive_forecaster(chira.forecast))
+    )
+
+
+def run_one(key: ShiftKey, inputs: DesalinationInputs, config: DesalinationConfig) -> pd.DataFrame:
+    """Reschedule one grid point and return its monthly and total metrics with key columns."""
+    limits = inputs.limits[key.shape]
+    fleet = SweptFleet(fleet_spec(key, config)).schedule(limits.index)
+    shift = inputs.policies[key.policy].dispatch(limits, fleet)
+    check_shift(shift, fleet)
+    metrics = shift_metrics(shift, limits, fleet, chira_valuations(inputs.chira))
+    for name, value in reversed(asdict(key).items()):
+        metrics.insert(0, name, value)
+    return metrics.reset_index(names=MONTH_LABEL)
+
+
+def is_central(totals: pd.DataFrame, config: DesalinationConfig) -> pd.Series:
+    """Return which total rows sit at central spare fraction and tank size."""
+    return (totals["spare_fraction"] == config.central_spare_fraction) & (
+        totals["tank_hours"] == config.central_tank_hours
+    )
+
+
+def headline_summary(
+    runs: pd.DataFrame, config: DesalinationConfig, shapes: tuple[str, ...]
+) -> pd.DataFrame:
+    """Return per fleet, baseline, policy and metric the central value and its bands.
+
+    ``central`` is the first shape at central specific energy, spare fraction and tank;
+    ``shape_min``/``shape_max`` span the shapes and ``grid_min``/``grid_max`` span shapes
+    and specific energies, both at central spare fraction and tank.
+    """
+    totals = runs[runs[MONTH_LABEL] == TOTAL_LABEL]
+    band = totals[is_central(totals, config)]
+    at_energy = band[band["specific_energy_kwh_m3"] == config.central_specific_energy_kwh_m3]
+    rows = []
+    for (fleet, baseline, policy), group in band.groupby(
+        ["fleet", "baseline", "policy"], sort=False
+    ):
+        same = at_energy[
+            (at_energy["fleet"] == fleet)
+            & (at_energy["baseline"] == baseline)
+            & (at_energy["policy"] == policy)
+        ]
+        for metric in METRICS:
+            reference = same.loc[same["shape"] == shapes[0], metric]
+            rows.append(
+                {
+                    "fleet": fleet,
+                    "baseline": baseline,
+                    "policy": policy,
+                    "metric": metric,
+                    "central": float(reference.iloc[0]),
+                    "shape_min": float(same[metric].min()),
+                    "shape_max": float(same[metric].max()),
+                    "grid_min": float(group[metric].min()),
+                    "grid_max": float(group[metric].max()),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def spare_sweep(
+    runs: pd.DataFrame, config: DesalinationConfig, shapes: tuple[str, ...]
+) -> pd.DataFrame:
+    """Return the total rows of the sweep block with each value's share of its maximum.
+
+    ``share_of_max_spare`` is the displaced energy over that at the largest swept spare
+    fraction for the same fleet, baseline, policy and tank.
+    """
+    totals = runs[
+        (runs[MONTH_LABEL] == TOTAL_LABEL)
+        & (runs["shape"] == shapes[0])
+        & (runs["specific_energy_kwh_m3"] == config.central_specific_energy_kwh_m3)
+    ]
+    columns = ["fleet", "baseline", "policy", "tank_hours", "spare_fraction", *SWEEP_METRICS]
+    sweep = totals[columns].sort_values(columns[:5]).reset_index(drop=True)
+    group = sweep.groupby(["fleet", "baseline", "policy", "tank_hours"])["displaced_gwh"]
+    top = group.transform("last")
+    sweep["share_of_max_spare"] = (sweep["displaced_gwh"] / top).where(top > 0, 0.0)
+    return sweep
+
+
+def run_desalination(config: DesalinationConfig) -> pd.DataFrame:
+    """Run the grid; write ``runs.csv``, ``headline_summary.csv``, ``spare_sweep.csv``."""
+    chira = load_chira_config(config.chira_config)
+    inputs = load_desalination_inputs(chira)
+    keys = run_keys(config, chira.shapes)
+    frames = []
+    for number, key in enumerate(keys, start=1):
+        logger.info("run %d/%d: %s", number, len(keys), key)
+        frames.append(run_one(key, inputs, config))
+    runs = pd.concat(frames, ignore_index=True)
+    out = config.output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    runs.to_csv(out / "runs.csv", index=False, float_format="%.4f")
+    summary = headline_summary(runs, config, chira.shapes)
+    summary.to_csv(out / "headline_summary.csv", index=False, float_format="%.4f")
+    spare_sweep(runs, config, chira.shapes).to_csv(
+        out / SPARE_SWEEP_FILE, index=False, float_format="%.4f"
+    )
+    write_run_metadata(out, config)
+    return summary
+
+
+def combined_scenario(
+    config: DesalinationConfig, chira: ChiraConfig, inputs: DesalinationInputs
+) -> pd.DataFrame:
+    """Return the Chira and desalination pairs at central fleet values, per order.
+
+    Runs every combined fleet, baseline, shape and policy; ``joint`` only with perfect
+    foresight. The plant is at central storage and efficiency.
+    """
+    plant = central_plant(chira)
+    co2 = chira_valuations(inputs.chira)["pro_rata"]
+    storage_runs: dict[tuple[str, str], Dispatch] = {}
+    rows = []
+    for fleet_name, baseline, shape in itertools.product(
+        config.combined_fleets, config.baselines, chira.shapes
+    ):
+        limits = inputs.limits[shape]
+        key = ShiftKey(fleet_name, baseline, shape, "", *central_fleet_values(config))
+        fleet = SweptFleet(fleet_spec(key, config)).schedule(limits.index)
+        for policy in config.policies:
+            storage_policy = build_policy(policy, chira.forecast)
+            dispatch = storage_runs.get((shape, policy))
+            if dispatch is None:
+                dispatch = storage_policy.dispatch(limits, plant)
+                check_dispatch(dispatch, limits, plant)
+                storage_runs[(shape, policy)] = dispatch
+            pairs = {
+                ORDERS[0]: storage_first(limits, dispatch, fleet, inputs.policies[policy]),
+                ORDERS[1]: shift_first(
+                    limits, (plant, fleet), (storage_policy, inputs.policies[policy])
+                ),
+            }
+            if policy == "perfect":
+                pairs[ORDERS[2]] = joint(limits, (plant, fleet))
+            for order, pair in pairs.items():
+                logger.info("combined %s %s %s %s %s", fleet_name, baseline, shape, policy, order)
+                labels = {**asdict(key), "policy": policy, "order": order}
+                rows.append({**labels, **pair_totals(pair, plant, co2)})
+    return pd.DataFrame(rows)
+
+
+def central_fleet_values(config: DesalinationConfig) -> tuple[float, float, float]:
+    """Return central specific energy, spare fraction and tank hours."""
+    return (
+        config.central_specific_energy_kwh_m3,
+        config.central_spare_fraction,
+        config.central_tank_hours,
+    )
+
+
+def run_combined(config: DesalinationConfig) -> pd.DataFrame:
+    """Run :func:`combined_scenario` and write ``combined.csv`` with its metadata."""
+    chira = load_chira_config(config.chira_config)
+    table = combined_scenario(config, chira, load_desalination_inputs(chira))
+    out = config.output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out / COMBINED_FILE, index=False, float_format="%.4f")
+    write_run_metadata(out, config, COMBINED_METADATA)
+    return table
+
+
+def central_shifts(conditions: pd.DataFrame, config: DesalinationConfig) -> pd.DataFrame:
+    """Return each fleet and policy's totals at central values on ``conditions``, no CO2.
+
+    Uses the headline rule of the Chira config; the smoke command runs it on the sample
+    week, which has no emission data.
+    """
+    chira = load_chira_config(config.chira_config)
+    limits = headline_limits(conditions, chira)
+    policies = build_shift_policies(naive_forecaster(chira.forecast))
+    rows = {}
+    for fleet_name, policy in itertools.product(
+        (fleet.name for fleet in config.fleets), config.policies
+    ):
+        key = ShiftKey(fleet_name, "flat", "", policy, *central_fleet_values(config))
+        fleet = SweptFleet(fleet_spec(key, config)).schedule(limits.index)
+        shift = policies[policy].dispatch(limits, fleet)
+        check_shift(shift, fleet)
+        totals = shift_metrics(shift, limits, fleet, {}).loc[TOTAL_LABEL]
+        rows[(fleet_name, policy)] = totals[["absorbed_gwh", "displaced_gwh", "shifted_gwh"]]
+    return pd.DataFrame(rows).T.rename_axis(["fleet", "policy"])
