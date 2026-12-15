@@ -382,10 +382,10 @@ which binds more. Each lever's gain at its own step size, on the same inputs
 The last three rows are scenarios, not options anyone has costed: REE does not publish
 the synchronous rule, so a lower floor is a hypothesis about how the operator could run
 the island, and the floor itself is my estimate (`docs/decisions.md` section 32). The
-reservoir step is roughly linear across the swept sizes: 214.2, 218.2 and 219.5 GWh displaced at
-3.2, 3.5 and 3.6 GWh, about 1.3 GWh per extra 0.1 GWh, with reservoir-full spill falling
-from 59.8 to 54.4 and 52.7 GWh. Within the model, a 30 MW lower floor adds more than
-three times what the island's desalination at 10 % spare capacity adds.
+reservoir step is roughly linear across the swept sizes: 214.2, 218.2 and 219.5 GWh
+displaced at 3.2, 3.5 and 3.6 GWh, about 1.3 GWh per extra 0.1 GWh, with reservoir-full
+spill falling from 59.8 to 54.4 and 52.7 GWh. Within the model, a 30 MW lower floor adds
+more than three times what the island's desalination at 10 % spare capacity adds.
 
 **Counterfactual: Salto de Chira is not operating. Desalination: scenario study.** Run
 after Chira, desalination absorbs little of what Chira spills, because both want the
