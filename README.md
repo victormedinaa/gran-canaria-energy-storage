@@ -66,9 +66,13 @@ hour of the headline period read from e·sios, with official installed capacity:
 The official total lies above the estimated range in 8 of the 12 months of 2025. The
 calibrated series keeps an hourly shape and rescales each month to the official total,
 with one constraint: no hour may exceed installed wind plus PV capacity minus observed
-output. Capacity is the official Gran Canaria figure at the end of 2024 (295.2 MW wind,
-119.7 MW PV), carried forward and raised to the highest output observed so far; the
-carry-forward is my assumption, because no island figure is published for 2025 or 2026.
+output. Capacity is Gran Canaria at the end of 2024 in the Anuario Energético de
+Canarias 2024: 295.2 MW wind (Tabla 143) and 119.7 MWn PV (Tabla 154). The PV value is
+export-only: 119.7 of the 191.9 MWn grid-connected, the plants that export all their
+output, because REE's feed sees grid injection. Both values are carried forward and
+raised to the highest output observed so far; observed PV reached 179.1 MW by May 2026,
+50 % above the table (`docs/decisions.md` section 19). The carry-forward is my
+assumption, because no island figure is published for 2025 or 2026.
 An hour that would exceed its cap is held there and its excess moves to the month's
 other hours in proportion to the shape. Over the headline period 200 hours sit at the
 cap; only May 2026 has energy that fits nowhere (0.6 of 11.5 GWh), which I report as a
@@ -278,10 +282,10 @@ flowchart LR
   These values are my assumptions.
 - **Potential output.** On unconstrained hours of each year I fit a binned,
   non-decreasing capacity factor against ERA5 100 m wind speed and a PV capacity factor
-  per kW/m2 of radiation, at the 25 %, 50 % and 75 % quantiles. Capacity is the official
-  Gran Canaria wind and PV capacity at the end of 2024 from the Anuario Energético de
-  Canarias 2024, carried forward (assumed) and never below the highest output observed
-  so far. The context configs keep a 90-day rolling 99.5 % quantile of observed output,
+  per kW/m2 of radiation, at the 25 %, 50 % and 75 % quantiles. Capacity is Gran
+  Canaria's wind capacity and export-only PV capacity (119.7 of 191.9 MWn) at the end of
+  2024 from the Anuario Energético de Canarias 2024, carried forward (assumed) and never
+  below the highest output observed so far. The context configs keep a 90-day rolling 99.5 % quantile of observed output,
   because the Anuario's PV split is not available for every earlier year.
 - **Curtailment** is potential minus observed per technology, floored at zero, on the
   remaining hours, and zero by construction on unconstrained hours. The range is the
@@ -355,12 +359,40 @@ service to simulate pumped storage on El Hierro, with rule-based dispatch.
   those years as lower bounds and do not extrapolate the calibration to them.
 - 8,745 of the 8,760 hours of 2025 have at least 80 % of their 5-minute samples.
 - Storage results are counterfactual and rest on the calibrated hourly shape. The
-  plant has no ramping limits, no minimum turbine load and no outages; a day boundary
-  at 00:00 UTC drives the rolling plan.
+  plant has no ramping limits, no minimum turbine load and no outages. The rolling plan
+  decides at 00:00 UTC, which is local midnight only in winter (WET); in summer (WEST)
+  it is 01:00 local time.
 - CO2 factors are yearly Canary-wide averages per technology, not Gran Canaria's or
   marginal ones. e·sios 10356, Gran Canaria's real-time CO2, timed out for whole months.
 - PV in the feed runs 8.6 % above the Anuario's 2023 grid-injected PV; diesel and gas
   turbines run about 10 % above, with standard errors of 9 % to 22 % of the reference.
+
+## Assumed values
+
+No source gives these; each is my choice, and the ones marked swept have a range in the
+results.
+
+- Capacity for 2025 and 2026: the 2024 Anuario values carried forward, PV export-only,
+  raised to the highest observed output.
+- Thermal floor: the 5 % quantile of hourly thermal output per year and season.
+  Unconstrained margin above it: 40 MW, swept over 20, 40 and 80 MW.
+- Potential-output fit: quantiles 0.25, 0.5 and 0.75 (swept); wind bins of 0.5 m/s with
+  at least 5 hours; PV fitted on hours with at least 100 W/m2; two ERA5 cells with equal
+  weights; hours kept with at least 80 % of their 5-minute samples; hold-out on
+  alternate days.
+- Context years: capacity is the 90-day rolling 99.5 % quantile of observed output.
+- Calibration guard: the central shape switches to the high bound where official
+  curtailment exceeds 10 times its monthly total (2025 sensitivity: 5, 10, 20, none).
+- Neutral shape: hours with thermal output within 40 MW of its floor and wind plus PV
+  output at least the month's median, equal weights.
+- Storage: empty at the start; no ramp limits, minimum turbine load or outages; the
+  round-trip efficiency split equally between the two legs.
+- Rolling policy: pumps all realised curtailment and plans only generation; decides at
+  00:00 UTC over 48 hours; forecasts half persistence and half the 28-day mean of the
+  same hour.
+- CO2: yearly Canary-wide average factors per technology, not marginal and not Gran
+  Canaria's; two dispatch orders bracket which units are displaced.
+- Must-run scenarios: floor relaxations of 30 and 60 MW.
 
 ## What did not work
 
@@ -403,8 +435,9 @@ hourly curtailment or unit-level data exist.
   with attribution, per REE's legal notice.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), with Copernicus
   Climate Change Service ERA5 information.
-- Anuario Energético de Canarias 2023, Gobierno de Canarias; REE, *El sistema eléctrico
-  en las Islas Canarias 2025*.
+- Anuario Energético de Canarias 2023 and 2024, Gobierno de Canarias (2024 edition:
+  Tablas 143 and 154, PDF retrieved 2026-12-15); REE, *El sistema eléctrico en las
+  Islas Canarias 2025*.
 - Source: Red Eléctrica (REE), e·sios, real-time indicators 1740 and 1743 to 1749 and
   monthly indicators 2200 to 2202 for Gran Canaria (geo 8795), retrieved 2026-12-15.
   `results/official_erni/ATTRIBUTION.md` covers the committed monthly values, January
@@ -437,6 +470,9 @@ licence covers the code only.
 - REData, Red Eléctrica: Canary emissions and generation by technology, geo 8742,
   2025 and 2026.
 - Gobierno de Canarias (2025). [Anuario Energético de Canarias 2023](https://www.gobiernodecanarias.org/energia/descargas/SDE/Portal/Publicaciones/AnuarioEnergeticodeCanarias-2023.pdf).
+- Gobierno de Canarias. Anuario Energético de Canarias 2024: Tabla 143 (wind capacity,
+  PDF page 212) and Tabla 154 (PV capacity by connection type, PDF page 236), Gran
+  Canaria at 31 December 2024; PDF retrieved 2026-12-15.
 
 ## Citation and licence
 
