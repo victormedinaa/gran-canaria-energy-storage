@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from gcstorage import columns as col
+from gcstorage.config import FloorPeriod
 from gcstorage.curtailment import CurtailmentBand, CurtailmentSource, thermal_floor
 
 
@@ -56,7 +57,10 @@ class HourlyConditions:
 
 
 def hourly_conditions(
-    observed: pd.DataFrame, source: CurtailmentSource, floor_quantile: float
+    observed: pd.DataFrame,
+    source: CurtailmentSource,
+    floor_quantile: float,
+    floor_period: FloorPeriod = "season",
 ) -> HourlyConditions:
     """Assemble conditions on ``observed.index`` from observations and a curtailment source.
 
@@ -71,5 +75,5 @@ def hourly_conditions(
         curtailment=source.band(index),
         demand=observed[col.DEMAND],
         thermal=thermal,
-        thermal_floor=thermal_floor(thermal, floor_quantile),
+        thermal_floor=thermal_floor(thermal, floor_quantile, floor_period),
     )

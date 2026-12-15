@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from gcstorage import columns as col
-from gcstorage.config import CurtailmentConfig
+from gcstorage.config import CurtailmentConfig, FloorPeriod
 from gcstorage.errors import CoverageError, GcStorageError
 from gcstorage.weather import SHORTWAVE, WIND_SPEED
 
@@ -196,10 +196,17 @@ def seasons(index: pd.DatetimeIndex) -> np.ndarray:
     return labels
 
 
-def thermal_floor(thermal: pd.Series, quantile: float) -> pd.Series:
-    """Return, for each hour, the ``quantile`` of thermal output in its year and season."""
+def thermal_floor(thermal: pd.Series, quantile: float, period: FloorPeriod = "season") -> pd.Series:
+    """Return, for each hour, the ``quantile`` of thermal output in its year and ``period``.
+
+    ``period`` is ``season`` (meteorological season within the year) or ``month``
+    (Atlantic/Canary calendar month).
+    """
     index = pd.DatetimeIndex(thermal.index)
-    keys = [index.year, seasons(index)]
+    if period == "month":
+        keys = [index.tz_convert(col.LOCAL_TZ).strftime("%Y-%m").to_numpy()]
+    else:
+        keys = [index.year.to_numpy(), seasons(index)]
     return thermal.groupby(keys).transform(lambda group: group.quantile(quantile))
 
 
@@ -300,7 +307,7 @@ def estimate_curtailment(
     CalibrationError
         If any year lacks enough unconstrained hours for some variant.
     """
-    floor = thermal_floor(inputs.thermal, settings.floor_quantile)
+    floor = thermal_floor(inputs.thermal, settings.floor_quantile, settings.floor_period)
     low_q, central_q, high_q = settings.curve_quantiles
     variants: list[pd.Series] = []
     central: pd.Series | None = None

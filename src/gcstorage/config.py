@@ -86,13 +86,19 @@ class CapacityConfig(Frozen):
     points: tuple[CapacityPointConfig, ...] = ()
 
 
+FloorPeriod = Literal["season", "month"]
+
+
 class CurtailmentConfig(Frozen):
     """Calibration criterion and uncertainty settings of the curtailment estimate.
 
     Attributes
     ----------
     floor_quantile
-        Quantile of hourly thermal output, per year and season, taken as the thermal floor.
+        Quantile of hourly thermal output, per year and ``floor_period``, taken as the
+        thermal floor.
+    floor_period
+        ``season`` (default) or ``month``: the grouping over which the floor is taken.
     margins_mw
         Margins above the floor; an hour is unconstrained when thermal output exceeds
         floor plus margin. Every margin is one variant of the criterion.
@@ -104,6 +110,7 @@ class CurtailmentConfig(Frozen):
     """
 
     floor_quantile: float = Field(0.05, gt=0, lt=1)
+    floor_period: FloorPeriod = "season"
     margins_mw: tuple[float, ...] = (20.0, 40.0, 80.0)
     central_margin_mw: float = 40.0
     curve_quantiles: tuple[float, float, float] = (0.25, 0.5, 0.75)
