@@ -39,7 +39,7 @@ from gcstorage.official_comparison import (
     rank_correlations,
     security_rule_diagnostics,
 )
-from gcstorage.provenance import write_run_metadata
+from gcstorage.provenance import write_hourly_csv, write_run_metadata
 from gcstorage.shapes import (
     MAX_SHAPE_FACTOR,
     SHAPE_NAMES,
@@ -185,8 +185,8 @@ def write_outputs(run: CurtailmentRun, config: RunConfig) -> None:
         config.curtailment.floor_quantile,
         config.curtailment.floor_period,
     )
-    conditions.to_frame().to_csv(out / "curtailment_hourly.csv.gz", float_format="%.3f")
-    run.estimate.estimate.to_frame().to_csv(out / "raw_estimate_hourly.csv.gz", float_format="%.3f")
+    write_hourly_csv(conditions.to_frame(), out / "curtailment_hourly.csv.gz")
+    write_hourly_csv(run.estimate.estimate.to_frame(), out / "raw_estimate_hourly.csv.gz")
     run.annual.to_csv(out / "curtailment_annual.csv", float_format="%.4f")
     run.monthly.to_csv(out / "curtailment_monthly.csv", float_format="%.4f")
     run.estimate.diagnostics.to_csv(out / "fit_diagnostics.csv", float_format="%.4f")
@@ -292,7 +292,7 @@ def _write_comparison(
             config.curtailment.floor_period,
         )
         file_name = calibrated_hourly_file(name, config.calibration_shape)
-        conditions.to_frame().to_csv(out / file_name, float_format="%.3f")
+        write_hourly_csv(conditions.to_frame(), out / file_name)
     write_run_metadata(out, config)
 
 

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
+import pandas as pd
 from pydantic import BaseModel
 
 PACKAGES = ("gcstorage", "numpy", "pandas", "pyarrow", "pydantic", "httpx", "matplotlib")
@@ -34,6 +35,15 @@ def git_sha(repo_dir: Path) -> str:
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
     return f"{sha}-dirty" if status else sha
+
+
+HOURLY_FLOAT_FORMAT = "%.3f"
+
+
+def write_hourly_csv(frame: pd.DataFrame, path: Path) -> Path:
+    """Write ``frame`` as gzip CSV with a fixed header time, so equal data gives equal bytes."""
+    frame.to_csv(path, float_format=HOURLY_FLOAT_FORMAT, compression={"method": "gzip", "mtime": 0})
+    return path
 
 
 def write_run_metadata(output_dir: Path, config: BaseModel, name: str = "run.json") -> Path:
