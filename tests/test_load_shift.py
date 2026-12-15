@@ -19,6 +19,8 @@ from gcstorage.forecast import PersistenceClimatology
 from gcstorage.load_shift import (
     DayBlocks,
     GreedyShift,
+    InfeasibleShiftError,
+    LoadShift,
     PerfectForesightShift,
     RollingShift,
     ShiftPolicy,
@@ -266,3 +268,27 @@ def test_recorded_fleet_refuses_missing_hours(tmp_path: Path) -> None:
     recorded = recorded_copy(swept, tmp_path / "f.csv")
     with pytest.raises(ValueError, match="lacks 24 hours"):
         recorded.schedule(limits.index)
+
+
+@pytest.mark.parametrize(
+    ("tank_mwh", "delta", "level", "message"),
+    [
+        (10.0, [2.0, -2.0, 0.0], [7.0, 5.0, 5.0], None),
+        (10.0, [6.0, -6.0, 0.0], [11.0, 5.0, 5.0], "load outside"),
+        (6.0, [2.0, -2.0, 0.0], [7.0, 5.0, 5.0], "tank level outside"),
+        (10.0, [1.0, 0.0, 0.0], [6.0, 6.0, 6.0], "volume changed"),
+        (10.0, [2.0, -2.0, 0.0], [5.0, 5.0, 5.0], "does not follow"),
+    ],
+    ids=["valid", "power", "tank", "volume", "level"],
+)
+def test_check_shift_rejects_each_broken_limit(
+    tank_mwh: float, delta: list[float], level: list[float], message: str | None
+) -> None:
+    index = pd.date_range("2025-03-03", periods=3, freq="1h", tz="UTC")
+    fleet = FleetSchedule(pd.Series(5.0, index), pd.Series(10.0, index), tank_mwh, 5.0)
+    shift = LoadShift(pd.Series(delta, index), pd.Series(level, index))
+    if message is None:
+        check_shift(shift, fleet)
+        return
+    with pytest.raises(InfeasibleShiftError, match=message):
+        check_shift(shift, fleet)

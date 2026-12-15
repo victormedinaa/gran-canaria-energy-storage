@@ -111,15 +111,20 @@ def test_joint_optimum_is_at_least_either_perfect_order(seed: int) -> None:
     assert displaced["joint"] >= displaced["shift_first"] - 1e-7
 
 
-def test_spill_split_adds_up_to_absorption_after_the_plant() -> None:
-    limits = limits_for(3, 7, 90.0)
-    fleet = fleet_for(0.4).schedule(limits.index)
-    dispatch = GreedyPolicy().dispatch(limits, PLANT)
-    totals = pair_totals(storage_first(limits, dispatch, fleet, GreedyShift()), PLANT, zero)
-    pump_limited = totals["desalination_from_pump_limited_gwh"]
-    other = totals["desalination_from_other_spill_gwh"]
-    assert pump_limited + other == pytest.approx(totals["desalination_absorbed_gwh"])
-    reverse = pair_totals(shift_first(limits, (PLANT, fleet), FAMILIES["greedy"]), PLANT, zero)
+def test_spill_split_is_pro_rata_to_curtailment_above_the_pump_rating() -> None:
+    index = pd.date_range("2025-05-05", periods=4, freq="1h", tz="UTC")
+    limits = DispatchLimits(
+        pd.Series([60.0, 60.0, 0.0, 0.0], index), pd.Series([0.0, 0.0, 50.0, 50.0], index)
+    )
+    plant = StorageSpec(energy_mwh=50.0, pump_mw=40.0, turbine_mw=35.0, round_trip_efficiency=1.0)
+    fleet = FleetSchedule(pd.Series(5.0, index), pd.Series(10.0, index), 10.0, 0.0)
+    dispatch = GreedyPolicy().dispatch(limits, plant)
+    pair = storage_first(limits, dispatch, fleet, GreedyShift())
+    assert pair.shift.delta_mw.tolist() == pytest.approx([5.0, 5.0, -5.0, -5.0])
+    totals = pair_totals(pair, plant, zero)
+    assert totals["desalination_from_pump_limited_gwh"] * 1000 == pytest.approx(5.0 + 5.0 * 0.4)
+    assert totals["desalination_from_other_spill_gwh"] * 1000 == pytest.approx(5.0 * 0.6)
+    reverse = pair_totals(shift_first(limits, (plant, fleet), FAMILIES["greedy"]), plant, zero)
     assert np.isnan(reverse["desalination_from_pump_limited_gwh"])
 
 
