@@ -179,3 +179,71 @@ def load_config(path: Path) -> RunConfig:
     """
     with path.open(encoding="utf-8") as handle:
         return RunConfig.model_validate(yaml.safe_load(handle))
+
+
+class StorageSweepConfig(Frozen):
+    """Plant ratings and the storage and efficiency values swept."""
+
+    energy_mwh: tuple[float, ...] = Field(min_length=1)
+    central_energy_mwh: float = Field(gt=0)
+    pump_mw: float = Field(gt=0)
+    turbine_mw: float = Field(gt=0)
+    round_trip_efficiency: tuple[float, ...] = Field(min_length=1)
+    central_efficiency: float = Field(gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _central_is_swept(self) -> "StorageSweepConfig":
+        if self.central_energy_mwh not in self.energy_mwh:
+            raise ValueError("central_energy_mwh must be one of energy_mwh")
+        if self.central_efficiency not in self.round_trip_efficiency:
+            raise ValueError("central_efficiency must be one of round_trip_efficiency")
+        return self
+
+
+class ScenarioConfig(Frozen):
+    """How the plant's machines relate to the thermal floor."""
+
+    name: str
+    rule: Literal["above_floor", "counts_toward_floor"]
+    floor_relaxation_mw: float = Field(0.0, ge=0)
+
+
+class ForecastConfig(Frozen):
+    """Naive forecaster of the rolling policy."""
+
+    persistence_weight: float = Field(0.5, ge=0, le=1)
+    climatology_days: int = Field(28, ge=1)
+    horizon_hours: int = Field(48, ge=24)
+
+
+class ChiraConfig(Frozen):
+    """Counterfactual Salto de Chira runs over calibrated hourly curtailment.
+
+    The first scenario is the headline; it runs over every shape, policy and swept storage
+    and efficiency value. The other scenarios run at the central values on the configured
+    shape only.
+    """
+
+    name: str
+    output_dir: Path
+    run_config: Path
+    conditions_dir: Path
+    storage: StorageSweepConfig
+    scenarios: tuple[ScenarioConfig, ...] = Field(min_length=1)
+    shapes: tuple[ShapeName, ...] = Field(min_length=1)
+    policies: tuple[Literal["greedy", "rolling", "perfect"], ...] = Field(min_length=1)
+    forecast: ForecastConfig = ForecastConfig()
+
+
+def load_chira_config(path: Path) -> ChiraConfig:
+    """Read and validate a YAML Chira configuration.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``path`` does not exist.
+    pydantic.ValidationError
+        If the content does not match :class:`ChiraConfig`.
+    """
+    with path.open(encoding="utf-8") as handle:
+        return ChiraConfig.model_validate(yaml.safe_load(handle))

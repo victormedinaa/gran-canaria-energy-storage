@@ -1,0 +1,22 @@
+name: chira_headline
+output_dir: results/chira
+run_config: configs/headline.yaml
+conditions_dir: results/official_headline
+storage:
+  energy_mwh: [3200.0, 3500.0, 3600.0]
+  central_energy_mwh: 3500.0
+  pump_mw: 220.0
+  turbine_mw: 200.0
+  round_trip_efficiency: [0.70, 0.75, 0.80]
+  central_efficiency: 0.75
+scenarios:
+  - {name: headline, rule: above_floor}
+  - {name: chira_counts_toward_floor, rule: counts_toward_floor}
+  - {name: must_run_relaxed_30mw, rule: above_floor, floor_relaxation_mw: 30.0}
+  - {name: must_run_relaxed_60mw, rule: above_floor, floor_relaxation_mw: 60.0}
+shapes: [central, high, neutral]
+policies: [greedy, rolling, perfect]
+forecast:
+  persistence_weight: 0.5
+  climatology_days: 28
+  horizon_hours: 48
