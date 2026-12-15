@@ -20,7 +20,12 @@ from gcstorage.emissions import CanaryEmissionFactors, co2_avoided, hourly_facto
 from gcstorage.forecast import PersistenceClimatology
 from gcstorage.official import MONTH_LABEL
 from gcstorage.pipeline import calibrated_hourly_file, days_of, load_hourly, source_routes
-from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, Policy, RollingPolicy
+from gcstorage.policies import (
+    GreedyPolicy,
+    PerfectForesightPolicy,
+    RollingPolicy,
+    StoragePolicy,
+)
 from gcstorage.provenance import write_run_metadata
 from gcstorage.sources import build_generation_source
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch, dispatch_limits
@@ -64,7 +69,7 @@ class ChiraInputs:
     factors: pd.DataFrame
 
 
-def build_policy(name: str, forecast: ForecastConfig) -> Policy:
+def build_policy(name: str, forecast: ForecastConfig) -> StoragePolicy:
     """Return the policy registered under ``name``."""
     if name == "greedy":
         return GreedyPolicy()

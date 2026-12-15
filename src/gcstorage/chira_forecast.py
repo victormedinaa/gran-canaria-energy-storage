@@ -16,7 +16,12 @@ from gcstorage.chira import central_plant, headline_limits, load_chira_inputs, n
 from gcstorage.chira_metrics import TOTAL_LABEL, dispatch_metrics
 from gcstorage.config import ChiraConfig, ForecastConfig
 from gcstorage.forecast import Forecaster, OracleForecaster, SplitForecaster
-from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, Policy, RollingPolicy
+from gcstorage.policies import (
+    GreedyPolicy,
+    PerfectForesightPolicy,
+    RollingPolicy,
+    StoragePolicy,
+)
 from gcstorage.provenance import write_run_metadata
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch
 
@@ -39,7 +44,10 @@ def forecast_diagnostic(
     limits: DispatchLimits, plant: StorageSpec, forecast: ForecastConfig
 ) -> pd.DataFrame:
     """Return one total row per run: greedy, perfect and rolling on each forecaster."""
-    policies: dict[str, Policy] = {"greedy": GreedyPolicy(), "perfect": PerfectForesightPolicy()}
+    policies: dict[str, StoragePolicy] = {
+        "greedy": GreedyPolicy(),
+        "perfect": PerfectForesightPolicy(),
+    }
     for name, forecaster in diagnostic_forecasters(limits, naive_forecaster(forecast)).items():
         policies[f"rolling_{name}"] = RollingPolicy(forecaster, forecast.horizon_hours)
     totals = {}

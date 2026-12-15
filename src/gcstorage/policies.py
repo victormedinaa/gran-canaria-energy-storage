@@ -35,12 +35,20 @@ class SolverError(GcStorageError):
     """The linear programme did not reach an optimum."""
 
 
-class Policy(Protocol):
-    """Hourly schedule of the plant for a window of limits."""
+class Policy[PlantT, ScheduleT](Protocol):
+    """Hourly schedule of a flexible asset for a window of limits.
 
-    def dispatch(self, limits: DispatchLimits, storage: StorageSpec) -> Dispatch:
-        """Return a schedule that respects ``limits`` and ``storage``."""
+    ``PlantT`` describes the asset (a pumped-storage plant, a desalination fleet) and
+    ``ScheduleT`` is the hourly schedule returned for it. Every policy reads curtailment
+    and displaceable thermal room through the same :class:`DispatchLimits`.
+    """
+
+    def dispatch(self, limits: DispatchLimits, plant: PlantT, /) -> ScheduleT:
+        """Return a schedule that respects ``limits`` and the limits of ``plant``."""
         ...
+
+
+StoragePolicy = Policy[StorageSpec, Dispatch]
 
 
 @dataclass(frozen=True)

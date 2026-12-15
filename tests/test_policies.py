@@ -6,11 +6,16 @@ from hypothesis import strategies as st
 
 from gcstorage.chira_metrics import dispatch_metrics
 from gcstorage.forecast import OracleForecaster, PersistenceClimatology, SplitForecaster
-from gcstorage.policies import GreedyPolicy, PerfectForesightPolicy, Policy, RollingPolicy
+from gcstorage.policies import (
+    GreedyPolicy,
+    PerfectForesightPolicy,
+    RollingPolicy,
+    StoragePolicy,
+)
 from gcstorage.storage import DispatchLimits, StorageSpec, check_dispatch, dispatch_limits
 
 PLANT = StorageSpec(energy_mwh=400.0, pump_mw=60.0, turbine_mw=50.0, round_trip_efficiency=0.75)
-POLICIES: list[Policy] = [
+POLICIES: list[StoragePolicy] = [
     GreedyPolicy(),
     RollingPolicy(PersistenceClimatology()),
     PerfectForesightPolicy(),
@@ -43,7 +48,7 @@ hourly_limits = st.lists(
 @settings(max_examples=25, deadline=None)
 @given(limits=hourly_limits, efficiency=st.floats(0.4, 1.0))
 def test_energy_balance_and_limits_hold(
-    policy: Policy, limits: DispatchLimits, efficiency: float
+    policy: StoragePolicy, limits: DispatchLimits, efficiency: float
 ) -> None:
     plant = StorageSpec(400.0, 60.0, 50.0, efficiency)
     dispatch = policy.dispatch(limits, plant)
