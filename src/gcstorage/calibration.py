@@ -110,7 +110,8 @@ def fill_under_caps(shape: np.ndarray, caps: np.ndarray, total: float) -> Capped
         over = active & (values > caps + ROUNDING_MWH)
         if not over.any():
             placed = np.minimum(values, caps)
-            return CappedFill(placed, level, total - float(placed.sum()), int(capped.sum()))
+            residual = max(total - float(placed.sum()), 0.0)
+            return CappedFill(placed, level, residual, int(capped.sum()))
         capped |= over
 
 
