@@ -1,0 +1,72 @@
+{
+  "written_utc": "2026-12-15T19:55:17+00:00",
+  "git_sha": "dff033cd4f074a100f2f64bf41de5c8a5b520375",
+  "python": "3.12.3",
+  "packages": {
+    "gcstorage": "0.1.0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "pyarrow": "26.0.1",
+    "pydantic": "2.14.4",
+    "httpx": "0.29.0",
+    "matplotlib": "3.11.2",
+    "scipy": "1.18.1"
+  },
+  "randomness": "none; hold-out split by alternate days",
+  "config": {
+    "name": "desalination_headline",
+    "output_dir": "results/desalination",
+    "chira_config": "configs/chira.yaml",
+    "figure": "docs/figures/desalination_spare_capacity.png",
+    "fleets": [
+      {
+        "name": "ciagc",
+        "daily_volume_m3": 43000.0,
+        "source": "Consejo Insular de Aguas, four RO plants, about 43,000 m3/day (A. Morales, elDiario.es, 05-05-2025)"
+      },
+      {
+        "name": "island",
+        "daily_volume_m3": 233151.0,
+        "source": "Plan Hidrologico de Gran Canaria, 3rd cycle, proposal of June 2021, p. 323: desalinated water by groundwater body in 2019, 85.1 hm3, over 365 days"
+      }
+    ],
+    "specific_energy_kwh_m3": [
+      3.76,
+      3.93,
+      4.1
+    ],
+    "central_specific_energy_kwh_m3": 3.93,
+    "spare_fraction": [
+      0.0,
+      0.025,
+      0.05,
+      0.1,
+      0.15,
+      0.2,
+      0.25
+    ],
+    "central_spare_fraction": 0.1,
+    "tank_hours": [
+      0.0,
+      6.0,
+      12.0,
+      24.0
+    ],
+    "central_tank_hours": 12.0,
+    "baselines": [
+      "flat",
+      "tariff"
+    ],
+    "tariff_peak_ratio": 0.5,
+    "tank_start_fraction": 0.5,
+    "policies": [
+      "greedy",
+      "rolling",
+      "perfect"
+    ],
+    "combined_fleets": [
+      "ciagc",
+      "island"
+    ]
+  }
+}
