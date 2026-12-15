@@ -153,6 +153,25 @@ hourly shapes, 3.2 to 3.6 GWh and 0.70 to 0.80
 | Equivalent full cycles | 72.0 (67.9 to 81.8) | 67.5 (64.9 to 74.2) | 72.0 (67.9 to 81.8) |
 | Losses, GWh | 72.7 (56.1 to 93.0) | 68.2 (52.0 to 84.3) | 72.7 (56.1 to 93.0) |
 
+Energy balance at the central value, GWh over the 22 months (total rows of
+`results/chira/runs.csv`; ranges in `headline_summary.csv`):
+
+| Counterfactual | Greedy rule | Rolling day-ahead plan | Perfect foresight |
+|---|---:|---:|---:|
+| Curtailment available | 359.1 | 359.1 | 359.1 |
+| Spilled above the 220 MW pump rating | 13.8 | 13.8 | 13.8 |
+| Spilled within the rating, reservoir full | 54.4 | 72.3 | 54.4 |
+| Pumped | 290.9 | 273.0 | 290.9 |
+| Delivered, equal to thermal displaced | 218.2 | 204.7 | 218.2 |
+| Losses | 72.7 | 68.2 | 72.7 |
+| Stored at the end | 0.0 | 0.0 | 0.0 |
+| Thermal energy above the floor, displaceable | 1,496.9 | 1,496.9 | 1,496.9 |
+
+Available equals pumped plus both spills, and pumped equals delivered plus losses plus
+the final stock, to the 0.0001 GWh rounding of the file. Available is 359.1 GWh rather
+than the 359.7 GWh placed, because each month's placed total is scaled up for the few
+hours without data.
+
 The greedy rule equals perfect foresight in displaced energy in every one of the 30
 grid points where both run (`results/chira/runs.csv`). Foresight only moves
 generation to hours with a dirtier mix, which is worth 0.3 kt pro rata. Holding water
@@ -172,7 +191,7 @@ rows bracket which units the turbine replaces.
 
 The order perfect foresight = greedy > rolling holds in every shape. The neutral shape
 places 35 GWh less curtailment yet changes the displaced energy by under 2 GWh; even on
-the central shape the plant absorbs 290.9 of the 359.7 GWh placed.
+the central shape the plant absorbs 290.9 of the 359.1 GWh available.
 
 Labelled scenarios, central shape, 3.5 GWh, 0.75 (perfect foresight; greedy is equal in
 energy):
