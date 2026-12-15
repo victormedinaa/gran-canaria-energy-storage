@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from gcstorage.cache import RawCache
 from gcstorage.config import RunConfig, load_config
 from gcstorage.download import day_range, download_days, last_good_day
+from gcstorage.emissions import CanaryEmissionFactors
 from gcstorage.errors import GcStorageError, NoValidCurveError
 from gcstorage.esios import TOKEN_VARIABLE
 from gcstorage.http import RetryPolicy
@@ -154,10 +155,11 @@ def _add_download(commands: argparse._SubParsersAction[argparse.ArgumentParser])
     download.add_argument("--stride", type=int, default=1, help="download every N-th day")
     download.add_argument(
         "--only",
-        choices=("all", "generation", "weather", "official"),
+        choices=("all", "generation", "weather", "official", "emission-factors"),
         default="all",
         help="restrict the download to one kind of data; 'all' is generation and weather, "
-        "'official' is e·sios monthly curtailment and needs ESIOS_TOKEN",
+        "'official' is e·sios monthly curtailment (needs ESIOS_TOKEN) and 'emission-factors' "
+        "REData yearly CO2 and generation by technology for the Canary system",
     )
     download.add_argument(
         "--min-interval", type=float, default=1.0, help="seconds between request starts"
@@ -239,6 +241,8 @@ def _download(args: argparse.Namespace) -> None:
         _download_weather(config, start, end, policy)
     if args.only == "official":
         _download_official(config, start, end, policy)
+    if args.only == "emission-factors":
+        _download_emission_factors(config, start, end, policy)
 
 
 def _download_official(config: RunConfig, start: date, end: date, policy: RetryPolicy) -> None:
@@ -249,6 +253,15 @@ def _download_official(config: RunConfig, start: date, end: date, policy: RetryP
     for year in range(start.year, end.year + 1):
         archive.fetch(year)
     logger.info("official curtailment cached for %d to %d", start.year, end.year)
+
+
+def _download_emission_factors(
+    config: RunConfig, start: date, end: date, policy: RetryPolicy
+) -> None:
+    archive = CanaryEmissionFactors(RawCache(config.data.cache_dir), build_http(policy))
+    for year in range(start.year, end.year + 1):
+        archive.fetch(year)
+    logger.info("REData emission factors cached for %d to %d", start.year, end.year)
 
 
 def _download_weather(config: RunConfig, start: date, end: date, policy: RetryPolicy) -> None:
