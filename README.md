@@ -462,7 +462,7 @@ uv run gcstorage chira-forecasts
 # Desalination rescheduling, scenario study, on the same inputs as Chira
 # 504 runs and Figure 2, about 3 min 20 s on a laptop CPU
 uv run gcstorage desalination
-# Chira and desalination in both orders and jointly, 84 pairs, about 1 min 50 s
+# Chira and desalination in both orders and jointly, 84 pairs, about 2 min 10 s
 uv run gcstorage desalination-combined
 ```
 
