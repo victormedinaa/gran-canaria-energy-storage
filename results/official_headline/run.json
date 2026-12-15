@@ -1,6 +1,6 @@
 {
-  "written_utc": "2026-12-15T17:46:51+00:00",
-  "git_sha": "36e4bf52015abf69031da324543b037ffe0b4c6c",
+  "written_utc": "2026-12-15T19:15:03+00:00",
+  "git_sha": "613288a9a609b1857e58261cf3b206a2bf465efa",
   "python": "3.12.3",
   "packages": {
     "gcstorage": "0.1.0",
