@@ -502,3 +502,141 @@ Chira-Soria. Central values 3.5 GWh and 0.75.
 
 Consequence: the uncertainty band of each result spans the three shapes and the nine
 storage and efficiency pairs (`results/chira/headline_summary.csv`).
+
+## 26. Desalination load: the 350 GWh figure and a bottom-up derivation
+
+Context: Montesdeoca-Martínez and Velázquez-Medina (2023), *J. Mar. Sci. Eng.* 11(2),
+353, doi:10.3390/jmse11020353 (opened 2026-12-15), write that desalination on Gran
+Canaria consumes 350 GWh a year, "equivalent to 20% of the island's total energy
+consumption", citing Borge-Diez, García-Moya, Cabrera-Santana and Rosales-Asensio (2021),
+*Sci. Total Environ.* 764, 142878, doi:10.1016/j.scitotenv.2020.142878.
+
+Check: I could not open the cited paper. ScienceDirect answered HTTP 403, the ULPGC
+repository record served a bot-protection page, and the abstract listings I reached do
+not mention the figure. So the origin of 350 GWh and its island scope remain unverified,
+and I do not use it as an input.
+
+Choice: derive the load bottom-up as daily water volume times specific energy (section
+27 for the volumes). The island fleet gives 320.0, 334.4 and 348.9 GWh/yr at 3.76, 3.93
+and 4.1 kWh/m3 (`results/desalination/fleets.csv`), so 350 GWh/yr sits at the top of
+that range. Specific energy constant across load levels is an assumption.
+
+Consequence: the island fleet draws 36.5 to 39.8 MW on average. Chira's turbine is
+200 MW.
+
+## 27. Desalination fleets and the plant inventory
+
+Sources, all opened 2026-12-15:
+
+- Plan Hidrológico de Gran Canaria, third cycle (2021-2027), *Propuesta de Proyecto de
+  Plan*, Memoria, June 2021, CIAGC
+  (<https://www.aguasgrancanaria.com/pdfs/Inundaciones/01-ES120_PH_PPP-Memoria.pdf>,
+  672 pages; page numbers are the document's own "Pág. N de 672"). This is the proposal
+  the plan approved by Decreto 370/2023 grew from; I have not read the approved text.
+  - Tabla 117, p. 233, "Capacidad de producción de agua desalada para consumo humano.
+    Fuente: CIAGC": 13 plants, 255,100 m3/day, 93.2 hm3/yr. Rows: La Aldea de San
+    Nicolás 5,000; Gáldar-Agaete I 3,000; Gáldar-Agaete II 7,000; Maspalomas Las Burras
+    34,000; Las Palmas III 77,600; Las Palmas I 36,000; Mancomunidad del Sureste 33,000;
+    Puerto Rico 4,000; Arucas-Moya 15,000; Guía I 5,000; Guía II 5,000; Telde-Salinetas
+    15,000; Telde (2ª fase) 16,000 m3/day.
+  - pp. 181 to 189: Boca Barranco (Gáldar), Roque Prieto (Guía), Arucas-Moya and La Aldea
+    are "gestionada por el CIAGC". The text gives Boca Barranco 10,000 m3/day plus 10,000
+    for irrigation, Roque Prieto 5,000 plus 5,000, Arucas-Moya 10,000 and La Aldea 5,000;
+    Tabla 117 gives 10,000, 10,000, 15,000 and 5,000 for the same sites, 40,000 m3/day
+    in all.
+  - p. 323: desalinated water by groundwater body in 2019, 8.9 + 3.7 + 24.9 + 7.4 + 16.5
+    + 19.3 + 2.5 + 1.9 = 85.1 hm3 (my sum of the figure's labels). It covers all
+    seawater desalination, public and private.
+- A. Morales, Cabildo president, "La seguridad hídrica de Gran Canaria", elDiario.es,
+  05-05-2025: the CIAGC "explota en la actualidad cuatro desalinizadoras de ósmosis
+  inversa" producing "unos 43.000 metros cúbicos al día".
+- A. Morales, antoniomoralesgc.com, 11-04-2022: island capacity 104 hm3/yr in 20 public
+  and private complexes; 78.3 hm3/yr produced; CIAGC plants of 5,000 to 15,000 m3/day.
+
+Choice: two fleets. `ciagc`: 43,000 m3/day, the council's own plants, the lever it
+operates. `island`: 85.1 hm3/yr / 365 = 233,151 m3/day, every seawater plant. Each is
+one aggregate shiftable load, not a set of plants.
+
+Spare capacity, arithmetic on these sources, not results: island 1 - 78.3/104 = 0.25
+(2022); 85.1 hm3 produced in 2019 against 93.2 hm3 of public-supply capacity, 0.09, a low
+estimate because private plants are in the numerator only; CIAGC 43,000 m3/day produced
+against 40,000 m3/day tabulated, none on the 2021 table. I sweep 0 to 0.25 and take 0.10
+as the assumed central value.
+
+## 28. Shiftable desalination load
+
+Options: a mixed-integer model of trains with minimum up and down times; an aggregate
+linear load.
+
+Choice: an aggregate load per fleet. Each UTC day keeps its water volume, so the hourly
+change of load from the baseline sums to zero over the day. Load stays within 0 and the
+power limit, mean load over one minus the spare fraction. A product-water tank of `h`
+hours of mean production absorbs the difference between production and an unchanged
+consumption; it starts every 00:00 UTC at half full (assumed) and returns there. Load
+rises only to take curtailment, and falls only where thermal output is above its floor
+under Chira's headline rule (section 22). Each hour's change is split into curtailment
+absorbed, thermal output reduced above the floor, thermal output added and curtailment
+induced, so displacement counts only output above the floor and a policy that has to
+return load with no room pays for it. `check_shift` rejects any schedule that breaks
+the volume, power or tank limits.
+
+Not modelled: minimum on and off times per train (no source found; the hourly step is
+the only minimum, assumed), membrane and water-quality limits, part-load specific
+energy, and hourly water demand. The UTC day is local midnight in winter and 01:00 in
+summer.
+
+Consequence: rescheduling is lossless, unlike pumped storage at 0.70 to 0.80 round-trip
+efficiency. The binding limit is spare power: at the central point the island fleet has
+4.2 MW of it, against 220 MW of pump.
+
+## 29. Desalination policies
+
+All three sit behind the same generic `Policy` protocol as Chira's and read the same
+`DispatchLimits`. Greedy raises load on realised curtailment and lowers it on later
+thermal room, never first. Perfect foresight solves one linear programme per day on
+realised limits. Rolling plans each day at 00:00 UTC on the naive forecaster of section
+23, built only from earlier hours; it takes all realised curtailment it has room for and
+lowers load where the plan does, including ahead of forecast curtailment. Days are
+independent because the volume and the tank close every day, so a 24-hour plan suffices.
+
+Consequence (`results/desalination/headline_summary.csv`): rolling lowers load ahead of
+forecast curtailment that does not come and must raise it again with thermal output:
+24.8 GWh added at the central island point, against 38.9 GWh reduced. Its net
+displacement (14.1 GWh) still sits between greedy (13.9) and perfect foresight (14.4).
+
+## 30. Desalination sweeps and the tariff baseline
+
+Swept: spare fraction 0, 0.025, 0.05, 0.10, 0.15, 0.20, 0.25 (section 27); tank 0, 6,
+12, 24 h (assumed; Tabla 116 of the plan, p. 232, gives municipal distribution storage of
+1,094,608 m3, about 5 days of urban supply, but no plant tank volumes); specific energy
+3.76 kWh/m3 (EMALSA's Las Palmas III, iAgua, 31-05-2024, from the study) to 4.1 kWh/m3
+(49,435 MWh over 33,000 m3/day for a year at the Sureste plant, arithmetic on
+doi:10.3390/jmse11020353), with 3.93 as an assumed midpoint.
+
+Baseline profiles: flat, and tariff-shaped. BOE-A-2020-1066 art. 7 (consolidated text of
+05-02-2025, opened 2026-12-15) sets the Canary seasons and the six-period calendar: on
+weekdays the dearest period of every season runs 10:00 to 15:00 and 18:00 to 22:00
+local time, 00:00 to 08:00 is period 6, and Saturdays, Sundays, holidays and 6 January
+are period 6 all day. The tariff baseline runs those weekday hours at half the load of
+the other hours (assumed ratio), keeps each day's volume, and holds the other hours at
+the power limit when the volume needs it. National holidays are not modelled.
+
+The claim that the calendar pushes desalination away from midday solar surplus is my
+inference from two sources: the calendar above and the observed generation, in which PV
+output and curtailment peak around midday. The one plant profile on record (Sureste,
+doi:10.3390/jmse11020353) "falls during the day" and tracks the price of energy. No
+source states the inference.
+
+## 31. Chira and desalination on the same curtailment
+
+Choice: three orders at central fleet values with one policy family for both assets:
+Chira first, desalination first, and one perfect-foresight linear programme over both
+with shared rows `pump + raise <= curtailment` and `turbine + cut <= room`. The joint
+programme is an upper bound for the pair; both sequential perfect-foresight orders are
+feasible for it.
+
+Accounting (`results/desalination/combined.csv`): net absorbed is Chira's pumping plus
+the load's absorption less curtailment the load induced, and never exceeds the
+curtailment available. When desalination runs after Chira, its absorption is split per
+hour, pro rata, between curtailment above the 220 MW pump rating and the rest of what
+Chira left.
